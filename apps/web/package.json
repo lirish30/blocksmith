@@ -1,0 +1,42 @@
+{
+  "name": "@blocksmith/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1075.0",
+    "@blocksmith/ai": "workspace:*",
+    "@blocksmith/components": "workspace:*",
+    "@blocksmith/db": "workspace:*",
+    "@blocksmith/env": "workspace:*",
+    "@blocksmith/github": "workspace:*",
+    "@blocksmith/jobs": "workspace:*",
+    "@blocksmith/qa": "workspace:*",
+    "@blocksmith/theme-engine": "workspace:*",
+    "@blocksmith/ui": "workspace:*",
+    "@clerk/nextjs": "^6.36.2",
+    "@prisma/client": "^6.19.3",
+    "@wp-playground/client": "^3.1.42",
+    "lucide-react": "^0.561.0",
+    "next": "^16.1.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "stripe": "^22.3.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15"
+  }
+}

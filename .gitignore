@@ -1,0 +1,112 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Testing
+coverage/
+*.lcov
+
+# Next.js
+.next/
+out/
+
+# Production
+build/
+dist/
+
+# Environment variables
+.env.local
+.env.production.local
+.env.development.local
+.env.test.local
+.env
+
+# Sensitive files
+.env
+.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Database
+*.db
+*.db-journal
+
+# Prisma
+prisma/migrations/
+prisma/generated/
+
+# Temporary files
+tmp/
+temp/
+
+# Process files
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+
+# nyc test coverage
+.nyc_output/
+
+# Runtime data
+.husky/
+
+# Turborepo
+.turbo/
+
+# Docker
+.docker/
+
+# Secrets
+secrets/
+*.key
+*.pem
+*.crt
+*.cert
+*.pub
+
+# Local configuration
+config/local.json
+*.local.*
+
+# Browser extensions
+*.vsix
+
+# Sensitive development files
+private/
+credentials.json
+tokens.json
+keys.json
+
+# Lock files for other package managers
+yarn.lock
+pnpm-lock.yaml
+package-lock.json
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# GStack
+.gstack/
+
+# Git
+.git/

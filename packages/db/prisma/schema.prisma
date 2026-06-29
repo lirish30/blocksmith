@@ -1,0 +1,366 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TeamRole {
+  owner
+  admin
+  member
+  viewer
+}
+
+enum ProjectStatus {
+  draft
+  planning
+  generating
+  reviewing
+  ready
+  exported
+  archived
+}
+
+enum ThemeArchitecture {
+  block_theme
+  hybrid_acf
+  classic
+}
+
+enum JobStatus {
+  queued
+  running
+  completed
+  failed
+}
+
+enum BillingPlan {
+  free
+  solo
+  pro
+  agency
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  incomplete
+}
+
+enum UsageMetric {
+  generations
+  projects
+  seats
+  figma_imports
+  preview_envs
+}
+
+enum InvoiceStatus {
+  draft
+  open
+  paid
+  void
+  uncollectible
+}
+
+enum TeamInviteStatus {
+  pending
+  accepted
+  revoked
+  expired
+}
+
+model User {
+  id             String           @id @default(cuid())
+  clerkUserId    String           @unique
+  email          String           @unique
+  name           String?
+  imageUrl       String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  memberships    TeamMembership[]
+  ownedJobs      GenerationJob[]
+  accountSetting AccountSetting?
+}
+
+model Team {
+  id            String           @id @default(cuid())
+  name          String
+  slug          String           @unique
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  memberships   TeamMembership[]
+  projects      Project[]
+  components    Component[]
+  subscription  Subscription?
+  usageCounters UsageCounter[]
+  invoices      Invoice[]
+  invites       TeamInvite[]
+  brand         TeamBrand?
+}
+
+model TeamMembership {
+  id        String   @id @default(cuid())
+  role      TeamRole @default(member)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@index([teamId])
+}
+
+model Project {
+  id             String            @id @default(cuid())
+  name           String
+  clientName     String?
+  status         ProjectStatus     @default(draft)
+  architecture   ThemeArchitecture @default(block_theme)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  teamId         String
+  team           Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  brief          ProjectBrief?
+  directions     DesignDirection[]
+  versions       ThemeVersion[]
+  assets         Asset[]
+  messages       ChatMessage[]
+  qaReports      QAReport[]
+  generationJobs GenerationJob[]
+  shareTokens    ShareToken[]
+
+  @@index([teamId, status])
+}
+
+model DesignDirection {
+  id             String   @id @default(cuid())
+  label          String
+  description    String
+  tokens         Json
+  patternChoices Json
+  isSelected     Boolean  @default(false)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model ProjectBrief {
+  id             String   @id @default(cuid())
+  rawBrief       String
+  structuredSpec Json
+  sitemapPlan    Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  projectId      String   @unique
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ThemeVersion {
+  id           String     @id @default(cuid())
+  version      Int
+  label        String?
+  fileManifest Json
+  artifactUrl  String?
+  createdAt    DateTime   @default(now())
+  projectId    String
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  qaReports    QAReport[]
+
+  @@unique([projectId, version])
+}
+
+model Component {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  description String?
+  recipe      Json
+  isPrivate   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  teamId      String?
+  team        Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([category])
+  @@index([teamId])
+}
+
+model Asset {
+  id         String   @id @default(cuid())
+  kind       String
+  fileName   String
+  mimeType   String
+  storageKey String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  role      String
+  mode      String
+  content   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+model QAReport {
+  id             String        @id @default(cuid())
+  score          Int
+  categoryScores Json
+  issues         Json
+  createdAt      DateTime      @default(now())
+  projectId      String
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  themeVersionId String?
+  themeVersion   ThemeVersion? @relation(fields: [themeVersionId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+}
+
+model GenerationJob {
+  id             String        @id @default(cuid())
+  kind           String
+  status         JobStatus     @default(queued)
+  phase          String?
+  progress       Int           @default(0)
+  input          Json
+  output         Json?
+  error          String?
+  costCents      Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  projectId      String?
+  project        Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  ownerId        String?
+  owner          User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  usageCounterId String?
+  usageCounter   UsageCounter? @relation(fields: [usageCounterId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status])
+  @@index([ownerId])
+  @@index([usageCounterId])
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  plan                 BillingPlan        @default(free)
+  status               SubscriptionStatus @default(active)
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  teamId               String             @unique
+  team                 Team               @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model UsageCounter {
+  id        String          @id @default(cuid())
+  metric    UsageMetric
+  used      Int             @default(0)
+  limit     Int?
+  resetAt   DateTime?
+  costCents Int             @default(0)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  teamId    String
+  team      Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  jobs      GenerationJob[]
+
+  @@unique([teamId, metric])
+  @@index([teamId, resetAt])
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  stripeInvoiceId  String        @unique
+  number           String?
+  status           InvoiceStatus @default(open)
+  amountDueCents   Int
+  amountPaidCents  Int           @default(0)
+  hostedInvoiceUrl String?
+  invoicePdfUrl    String?
+  issuedAt         DateTime      @default(now())
+  paidAt           DateTime?
+  teamId           String
+  team             Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, issuedAt])
+}
+
+model TeamInvite {
+  id         String           @id @default(cuid())
+  email      String
+  role       TeamRole         @default(member)
+  status     TeamInviteStatus @default(pending)
+  tokenHash  String           @unique
+  expiresAt  DateTime
+  createdAt  DateTime         @default(now())
+  acceptedAt DateTime?
+  teamId     String
+  team       Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, status])
+  @@index([email])
+}
+
+model TeamBrand {
+  id            String   @id @default(cuid())
+  logoAssetUrl  String?
+  primaryColor  String?
+  supportEmail  String?
+  previewDomain String?
+  whiteLabel    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  teamId        String   @unique
+  team          Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model ShareToken {
+  id           String    @id @default(cuid())
+  token        String    @unique
+  expiresAt    DateTime
+  viewCount    Int       @default(0)
+  isRevoked    Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  projectId    String
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([token])
+}
+
+model AccountSetting {
+  id                  String            @id @default(cuid())
+  defaultArchitecture ThemeArchitecture @default(block_theme)
+  emailNotifications  Boolean           @default(true)
+  productUpdates      Boolean           @default(true)
+  exportReadyEmails   Boolean           @default(true)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  userId              String            @unique
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
