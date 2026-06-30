@@ -179,6 +179,11 @@ const plans: PricingPlan[] = [
 
 export default function MarketingPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [brief, setBrief] = useState("");
+
+  const signupHref = brief.trim()
+    ? `/signup?brief=${encodeURIComponent(brief.trim())}`
+    : "/signup";
 
   return (
     <main className="min-h-screen overflow-hidden bg-bs-bg text-bs-text-primary">
@@ -305,30 +310,47 @@ export default function MarketingPage() {
         </p>
 
         {/* Chat input */}
-        <div className="mt-9 w-full max-w-[640px] rounded-[14px] border border-white/10 bg-white/[0.035] p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)]">
+        <form
+          className="mt-9 w-full max-w-[640px] rounded-[14px] border border-white/10 bg-white/[0.035] p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)]"
+          action={signupHref}
+        >
           <div className="flex min-h-14 items-center justify-between rounded-[10px] bg-black/15 px-5 text-left text-[13px] font-light text-white/35">
-            <span>Describe your WordPress theme project...</span>
-            <Button asChild variant="primary" size="icon">
-              <Link href="/signup?brief=Interior%20design%20firm">
+            <input
+              aria-label="Describe your WordPress theme project"
+              className="w-full bg-transparent text-[13px] font-light text-white/85 placeholder:text-white/35 focus:outline-none"
+              name="brief"
+              onChange={(e) => setBrief(e.target.value)}
+              placeholder="Describe your WordPress theme project..."
+              type="text"
+              value={brief}
+            />
+            <Button asChild variant="primary" size="icon" type="submit">
+              <Link href={signupHref}>
                 <ArrowUpRight size={15} />
               </Link>
             </Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-2 pb-1 text-[12px] text-white/45">
-            <button className="inline-flex items-center gap-2" type="button">
+            <Link
+              className="inline-flex items-center gap-2 hover:text-bs-accent-light"
+              href="/signup?intent=attach"
+            >
               <Paperclip size={14} /> Attach brief
-            </button>
-            <button className="inline-flex items-center gap-2" type="button">
+            </Link>
+            <Link
+              className="inline-flex items-center gap-2 hover:text-bs-accent-light"
+              href="/signup?intent=figma"
+            >
               <Figma size={14} /> Import Figma
-            </button>
-            <button
-              className="ml-auto inline-flex items-center gap-2"
-              type="button"
+            </Link>
+            <Link
+              className="ml-auto inline-flex items-center gap-2 hover:text-bs-accent-light"
+              href="#how-it-works"
             >
               Any niche <ChevronDown size={14} />
-            </button>
+            </Link>
           </div>
-        </div>
+        </form>
 
         {/* Niche pills */}
         <div className="mt-5 flex max-w-[620px] flex-wrap justify-center gap-3">
@@ -480,7 +502,9 @@ export default function MarketingPage() {
                 size="sm"
                 className="mt-8 w-full justify-center"
               >
-                <Link href="/signup">{plan.cta}</Link>
+                <Link href={`/signup?plan=${plan.name.toLowerCase()}`}>
+                  {plan.cta}
+                </Link>
               </Button>
             </div>
           ))}

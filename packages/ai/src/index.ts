@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  clientTranslatorPrompt,
+  designDirectorPrompt,
+  revisionAgentPrompt,
+  sitemapPlannerPrompt
+} from "../prompts";
 
 // ---------------------------------------------------------------------------
 // Versioning
@@ -101,7 +107,108 @@ export function repairStructuredOutput<T>(
     .replace(/\s*```$/i, "")
     .trim();
 
-  return schema.parse(JSON.parse(withoutFence));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(withoutFence);
+  } catch {
+    // Try to extract the first JSON object from surrounding text
+    const match = withoutFence.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("No JSON object found in output");
+    parsed = JSON.parse(match[0]);
+  }
+
+  // Attempt direct parse first
+  try {
+    return schema.parse(parsed);
+  } catch {
+    // Fall through to repair attempts
+  }
+
+  // Repair: normalize common LLM field-name mismatches
+  const repaired = repairSitemapPages(parsed);
+  return schema.parse(repaired);
+}
+
+/**
+ * Best-effort repair for sitemap page objects. LLMs frequently return
+ * `title`/`purpose`/`template` instead of `name`/`description`/`templateType`,
+ * omit `priority`, and nest sections as objects instead of string arrays.
+ */
+function repairSitemapPages(input: unknown): unknown {
+  if (typeof input !== "object" || input === null) return input;
+  const obj = input as Record<string, unknown>;
+  const pages = obj["pages"];
+  if (!Array.isArray(pages)) return input;
+
+  const repairedPages = pages.map((page): Record<string, unknown> => {
+    if (typeof page !== "object" || page === null) return {};
+    const p = page as Record<string, unknown>;
+    const out: Record<string, unknown> = { ...p };
+
+    // name ← title / pageTitle / label
+    if (typeof out["name"] !== "string") {
+      const fallback = out["title"] ?? out["pageTitle"] ?? out["label"];
+      out["name"] = typeof fallback === "string" ? fallback : "";
+    }
+    // description ← purpose / summary / desc
+    if (typeof out["description"] !== "string") {
+      const fallback =
+        out["purpose"] ?? out["summary"] ?? out["desc"] ?? out["name"];
+      out["description"] = typeof fallback === "string" ? fallback : "";
+    }
+    // templateType ← template / type (normalize "page-about.php" → "page")
+    if (typeof out["templateType"] !== "string") {
+      const rawVal = out["template"] ?? out["type"] ?? "page";
+      const raw = typeof rawVal === "string" ? rawVal : "page";
+      out["templateType"] = raw.startsWith("front-page")
+        ? "front-page"
+        : raw.startsWith("page")
+          ? "page"
+          : raw.startsWith("single")
+            ? "single"
+            : raw.startsWith("archive")
+              ? "archive"
+              : raw.startsWith("search")
+                ? "search"
+                : raw.startsWith("404")
+                  ? "404"
+                  : "page";
+    }
+    // priority ← infer if missing
+    if (
+      !["primary", "secondary", "utility"].includes(String(out["priority"]))
+    ) {
+      const idx = pages.indexOf(page);
+      out["priority"] =
+        idx === 0 ? "primary" : idx < 3 ? "primary" : "secondary";
+    }
+    // patternSections ← sections[].name / sections[].type / sections (strings)
+    if (
+      !Array.isArray(out["patternSections"]) ||
+      out["patternSections"].length === 0
+    ) {
+      const sections = out["sections"];
+      if (Array.isArray(sections)) {
+        out["patternSections"] = sections
+          .map((s) =>
+            typeof s === "string"
+              ? s
+              : typeof s === "object" && s !== null
+                ? ((s as Record<string, unknown>)["type"] ??
+                  (s as Record<string, unknown>)["name"] ??
+                  "")
+                : ""
+          )
+          .filter((s): s is string => typeof s === "string" && s.length > 0);
+      } else {
+        out["patternSections"] = ["hero", "cta"];
+      }
+    }
+
+    return out;
+  });
+
+  return { ...obj, pages: repairedPages };
 }
 
 // ---------------------------------------------------------------------------
@@ -837,31 +944,12 @@ export const promptRegistry = {
   sitemapPlanner: {
     version: promptVersion,
     outputSchema: "sitemapPlanSchema",
-    system: `You are a WordPress sitemap architect. Given a structured project spec, produce a sitemap plan for a native WordPress block theme.
-
-Rules:
-- Include only pages that serve the business goal.
-- First page is always templateType "front-page".
-- Use slug-safe lowercase-hyphen slugs.
-- patternSections lists block pattern names used on that page (from: hero, services-grid, testimonial-band, cta, project-grid, team-grid, faq, contact-form).
-- themeSlug = lowercase-hyphen version of the business/project name, max 20 chars.
-- textDomain = same as themeSlug.
-- requiredTemplates = union of all templateTypes used.
-- Return valid JSON matching the SitemapPlan schema. No markdown fences.`
+    system: sitemapPlannerPrompt
   },
   designDirector: {
     version: promptVersion,
     outputSchema: "threeDirectionsOutputSchema",
-    system: `You are a senior WordPress theme art director. Given a project spec and sitemap, produce exactly 3 distinct design directions for a native block theme.
-
-Rules:
-- Each direction must be visually distinctive — not just color swaps.
-- Use real Google Font names (Inter, Playfair Display, DM Sans, Lora, etc.).
-- Hex colors must be valid 6-digit hex codes.
-- Directions must be suitable for professional service businesses.
-- patternChoices selects the variant best suited for the direction's visual style.
-- styleWords: exactly 3 descriptive adjectives.
-- Return valid JSON matching ThreeDirectionsOutput. No markdown fences.`
+    system: designDirectorPrompt
   }
 } as const;
 
@@ -1181,27 +1269,10 @@ export type ClientTranslation = z.infer<typeof clientTranslationSchema>;
 
 export const revisionPrompts = {
   clientTranslator: {
-    system: `You are a WordPress theme consultant who translates vague client feedback into concrete technical changes.
-
-Given raw client feedback, output a JSON object with:
-- originalFeedback: the raw input
-- concreteChanges: array of 2-5 specific, actionable changes (e.g. "change h1 color from #1a1a1a to #0d0d0d", "increase hero section top padding from 80px to 120px")
-- targetFiles: array of theme files likely affected (e.g. "theme.json", "patterns/hero.php", "assets/css/theme.css")
-
-Return valid JSON only. No markdown.`
+    system: clientTranslatorPrompt
   },
   revisionAgent: {
-    system: `You are a WordPress block theme code editor. Given a list of concrete changes and relevant theme files, produce minimal targeted edits.
-
-Rules:
-- Make ONLY the requested changes; leave everything else identical
-- Preserve all WordPress template hierarchy, block theme structure, and valid PHP
-- theme.json changes must remain valid per the WP 6.4+ theme.json schema
-- Return the COMPLETE new file content for each changed file
-- Only include files that actually need changes
-- Changes should be surgical — never rewrite a whole file to change one value
-
-Return valid JSON matching RevisionOutput schema. No markdown.`
+    system: revisionAgentPrompt
   }
 } as const;
 

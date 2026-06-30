@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, ChevronRight, Loader2, Sparkles, Wand2 } from "lucide-react";
 import { Badge, Button, Card, Progress } from "@blocksmith/ui";
+import { waitForGenerationJob } from "@/lib/generation-job-events";
 
 interface DesignDirectionRow {
   id: string;
@@ -21,7 +22,6 @@ interface DirectionsWorkspaceProps {
 }
 
 type Step = "idle" | "generating" | "pick" | "building" | "done";
-
 async function readApiResponse<T>(response: Response): Promise<T> {
   const text = await response.text();
 
@@ -271,27 +271,24 @@ export function DirectionsWorkspace({
     setError(null);
     setBuildProgress(0);
 
-    // Simulate progress ticks while request is in-flight
-    const ticker = setInterval(() => {
-      setBuildProgress((p) => Math.min(p + 12, 88));
-    }, 350);
-
     try {
       const res = await fetch(`/api/projects/${projectId}/generate`, {
         method: "POST"
       });
-      clearInterval(ticker);
 
       if (!res.ok) {
         const body = await readApiResponse<{ error?: string }>(res);
         throw new Error(body.error ?? "Build failed");
       }
 
+      const body = await readApiResponse<{ jobId: string }>(res);
+      await waitForGenerationJob(body.jobId, (event) => {
+        setBuildProgress(event.progress);
+      });
       setBuildProgress(100);
       setStep("done");
       onThemeBuilt?.();
     } catch (err) {
-      clearInterval(ticker);
       setError(err instanceof Error ? err.message : "Unknown error");
       setStep("pick");
     }

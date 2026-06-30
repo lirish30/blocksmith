@@ -3,15 +3,38 @@ import { Library, Search } from "lucide-react";
 import { Button, Card, Input } from "@blocksmith/ui";
 import { AccountShell } from "@/components/account-shell";
 import { EmptyState, UpgradeNotice } from "@/components/system-state";
+import { getAuthContext } from "@/lib/auth-helpers";
+import { db } from "@blocksmith/db";
 
-const packs = [
+// Curated starter packs — these are vetted recipes shipped with the product,
+// not fabricated user data. They are always available.
+const starterPacks = [
   "Local services starter",
   "Editorial portfolio",
   "Professional services authority",
   "Restaurant launch set"
 ];
 
-export default function LibraryPage() {
+export default async function LibraryPage() {
+  const ctx = await getAuthContext();
+  if (!ctx) {
+    return (
+      <AccountShell>
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <p className="text-lg font-semibold">Setting up your workspace…</p>
+          <p className="mt-2 text-sm text-bs-text-secondary">
+            Your account is being created. Refresh in a moment.
+          </p>
+        </div>
+      </AccountShell>
+    );
+  }
+
+  const savedComponents = await db.component.findMany({
+    where: { teamId: ctx.teamId },
+    orderBy: { updatedAt: "desc" }
+  });
+
   return (
     <AccountShell>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -43,7 +66,7 @@ export default function LibraryPage() {
       </label>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {packs.map((pack) => (
+        {starterPacks.map((pack) => (
           <Card key={pack}>
             <Library className="text-bs-accent" size={18} />
             <h2 className="mt-4 text-md font-semibold text-bs-text-primary">
@@ -53,19 +76,45 @@ export default function LibraryPage() {
               Curated recipes and sections constrained for native WordPress
               theme output.
             </p>
-            <Button className="mt-4 w-full" variant="ghost">
-              Preview pack
+            <Button asChild className="mt-4 w-full" variant="ghost">
+              <Link href={`/app/new?starter=${encodeURIComponent(pack)}`}>
+                Use pack
+              </Link>
             </Button>
           </Card>
         ))}
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <EmptyState
-          title="No private agency patterns yet"
-          description="Save approved heroes, footers, project grids, and brand systems from completed client work."
-          action={{ label: "Open projects", href: "/app" }}
-        />
+        {savedComponents.length > 0 ? (
+          <Card>
+            <h2 className="text-lg font-semibold text-bs-text-primary">
+              Saved patterns ({savedComponents.length})
+            </h2>
+            <div className="mt-4 space-y-2">
+              {savedComponents.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between rounded-bs border border-bs-border bg-bs-surface-1 p-3 text-sm"
+                >
+                  <div>
+                    <p className="text-bs-text-primary">{c.name}</p>
+                    <p className="text-bs-text-muted">{c.category}</p>
+                  </div>
+                  <Button asChild size="sm" variant="ghost">
+                    <Link href="/app/new">Use</Link>
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : (
+          <EmptyState
+            title="No private agency patterns yet"
+            description="Save approved heroes, footers, project grids, and brand systems from completed client work."
+            action={{ label: "Open projects", href: "/app" }}
+          />
+        )}
         <UpgradeNotice
           title="Agency private library"
           description="Private shared libraries and white-label preview branding unlock on Agency."

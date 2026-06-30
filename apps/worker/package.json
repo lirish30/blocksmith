@@ -11,9 +11,13 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@blocksmith/ai": "workspace:*",
+    "@blocksmith/db": "workspace:*",
     "@blocksmith/env": "workspace:*",
     "@blocksmith/jobs": "workspace:*",
     "@blocksmith/qa": "workspace:*",
+    "@blocksmith/theme-engine": "workspace:*",
+    "zod": "^4.4.3",
     "tsx": "^4.21.0"
   },
   "devDependencies": {

@@ -201,18 +201,18 @@ Figma prototype.)
 
 > Pull design: `get_design_context(fileKey: "fhR71wRQ2YOlD9xDuFxOhf", nodeId: "1:1721")`
 >
-> **Layout:** Left chat | Center: project info card (client, project #,
-> architecture, dates) + generation progress bars (Plan/Design/Build/Review/
-> Export) + raw client brief card | Right: Project Scope card (business type,
-> target audience, site goal, budget) + collapsible accordions (Sitemap, Brand &
-> Style, Technical Requirements, Risks & Assumptions).
+> **Layout:** Left chat | Center: editable project/client identity, theme image
+> upload, architecture/dates, and raw client brief | Right: editable Project
+> Scope (business type, target audience, site goal, budget), sitemap,
+> technical requirements, risks, and a quick CPT summary for the generated
+> WordPress starter theme.
 
-| Element                                                                                        | Action                                            |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| "Active" badge                                                                                 | status indicator                                  |
-| Edit brief                                                                                     | open brief editor (raw + structured)              |
-| Generation Progress bars                                                                       | live job status (Plan/Design/Build/Review/Export) |
-| Accordions: Project Scope, Sitemap, Brand & Style, Technical Requirements, Risks & Assumptions | expand/collapse; editable fields within           |
+| Element        | Action                                                                       |
+| -------------- | ---------------------------------------------------------------------------- |
+| "Active" badge | status indicator                                                             |
+| Save           | PATCH project name, client, raw brief, sitemap, scope, brand, plugins, risks |
+| Theme image    | upload project image asset for generated theme imagery                       |
+| CPT summary    | shows detected CPTs; "Edit in Data" opens Data tab                           |
 
 ### 4.5 Pages (preview) tab ✅ — Figma node `1:1290` (Build) · `1:4457` (Health Score variant)
 
@@ -239,17 +239,20 @@ Figma prototype.)
 >
 > **Layout:** Left chat | Center: left subnav (Colors/Typography/Spacing/
 > Borders/Components/Motion) + main area showing generated color palette in a
-> 4-up swatch grid ("COLOR PALETTE — EXTRACTED FROM BRAND ASSETS") + WCAG AA
-> contrast check panel | Right: read-only `theme.json` code preview + export
-> links (theme.json · style.css · tokens.json).
+> 4-up swatch grid ("COLOR PALETTE — EXTRACTED FROM BRAND ASSETS") + editable
+> typography/spacing subviews + WCAG AA contrast check panel | Right: read-only
+> `theme.json` code preview + export links (theme.json · style.css ·
+> tokens.json).
 
-| Element                                                                 | Action                                       |
-| ----------------------------------------------------------------------- | -------------------------------------------- |
-| Left nav: Colors · Typography · Spacing · Borders · Components · Motion | switch style category                        |
-| Color swatches                                                          | open editor for that token (generated theme) |
-| Contrast check rows                                                     | informational; link to failing usages        |
-| theme.json preview (right)                                              | read-only code; scrollable                   |
-| Export: theme.json · style.css · tokens.json                            | download token files                         |
+| Element                                                                 | Action                                             |
+| ----------------------------------------------------------------------- | -------------------------------------------------- |
+| Left nav: Colors · Typography · Spacing · Borders · Components · Motion | switch style category                              |
+| Color swatches                                                          | edit token color                                   |
+| Typography / Spacing fields                                             | edit generated theme token values                  |
+| Save styles                                                             | PATCH active `theme.json` and refresh project data |
+| Contrast check rows                                                     | informational; link to failing usages              |
+| theme.json preview (right)                                              | read-only code; scrollable                         |
+| Export: theme.json · style.css · tokens.json                            | download token files                               |
 
 ### 4.7 Components tab ✅ — Figma node `1:2388`
 
@@ -294,14 +297,14 @@ Figma prototype.)
 > (mono), Type, Required/Optional columns + gear action + Add field row +
 > Schema Recommendation card at bottom.
 
-| Element                                        | Action                                             |
-| ---------------------------------------------- | -------------------------------------------------- |
-| CPT list (Projects/Services/Testimonials/Team) | select CPT                                         |
-| Add CPT                                        | create CPT                                         |
-| Field rows + gear                              | edit field (type, required, taxonomy/relationship) |
-| Add field                                      | add field to CPT                                   |
-| Generate sample content                        | create demo entries                                |
-| Schema Recommendation                          | apply suggested schema                             |
+| Element                                        | Action                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| CPT list (Projects/Services/Testimonials/Team) | select CPT                                                 |
+| Add CPT                                        | seed Projects/Services CPT requirements in structured spec |
+| Field rows + gear                              | edit field (type, required, taxonomy/relationship)         |
+| Add field                                      | add field to CPT                                           |
+| Generate sample content                        | create demo entries                                        |
+| Schema Recommendation                          | apply suggested schema                                     |
 
 ### 4.10 QA tab + Theme Health ✅ — Figma node `1:3504` (QA) · `1:4457` (Health in Build)
 

@@ -1,28 +1,12 @@
 import Link from "next/link";
-import {
-  Archive,
-  Copy,
-  Download,
-  MoreHorizontal,
-  Plus,
-  Search,
-  Share2,
-  Trash2
-} from "lucide-react";
-import { Badge, Button, Card, Input, Progress } from "@blocksmith/ui";
+import { Suspense } from "react";
+import { Plus } from "lucide-react";
+import { Badge, Button, Card, Progress } from "@blocksmith/ui";
 import { AccountShell } from "@/components/account-shell";
+import { DashboardFilters } from "@/components/dashboard-filters";
+import { ProjectActions } from "@/components/project-actions";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { db, canUseFeature, summarizePlanUsage } from "@blocksmith/db";
-
-const projectActions = [
-  { label: "Open", icon: MoreHorizontal },
-  { label: "Rename", icon: MoreHorizontal },
-  { label: "Duplicate", icon: Copy },
-  { label: "Share", icon: Share2 },
-  { label: "Export", icon: Download },
-  { label: "Archive", icon: Archive },
-  { label: "Delete", icon: Trash2 }
-] as const;
 
 const architectureLabels: Record<string, string> = {
   block_theme: "Block Theme / FSE",
@@ -57,7 +41,15 @@ function formatRelativeDate(date: Date): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams
+}: {
+  searchParams?: Promise<{
+    q?: string;
+    status?: string;
+    sort?: string;
+  }>;
+}) {
   const ctx = await getAuthContext();
 
   // If no DB record yet (webhook not processed), show empty state
@@ -74,11 +66,48 @@ export default async function DashboardPage() {
     );
   }
 
+  const params = (await searchParams) ?? {};
+  const query = params.q?.trim() ?? "";
+  const statusFilter = params.status ?? "all";
+  const sort = params.sort ?? "updated";
+
+  const validStatuses = [
+    "draft",
+    "planning",
+    "generating",
+    "reviewing",
+    "ready",
+    "exported"
+  ] as const;
+  const status =
+    statusFilter !== "all" &&
+    validStatuses.includes(statusFilter as (typeof validStatuses)[number])
+      ? (statusFilter as (typeof validStatuses)[number])
+      : undefined;
+
+  const where = {
+    teamId: ctx.teamId,
+    ...(status ? { status } : { status: { not: "archived" as const } }),
+    ...(query
+      ? {
+          OR: [
+            { name: { contains: query, mode: "insensitive" as const } },
+            { clientName: { contains: query, mode: "insensitive" as const } }
+          ]
+        }
+      : {})
+  };
+
+  const orderBy =
+    sort === "client"
+      ? ({ clientName: "asc" as const } as const)
+      : ({ updatedAt: "desc" as const } as const);
+
   const [projects, subscription, usageCounters, generationJobs] =
     await Promise.all([
       db.project.findMany({
-        where: { teamId: ctx.teamId, status: { not: "archived" } },
-        orderBy: { updatedAt: "desc" },
+        where,
+        orderBy,
         include: {
           qaReports: {
             orderBy: { createdAt: "desc" },
@@ -134,30 +163,9 @@ export default async function DashboardPage() {
         </Button>
       </div>
 
-      <div className="mt-6 grid gap-3 lg:grid-cols-[1fr_auto_auto]">
-        <label className="relative">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-bs-text-muted"
-            size={14}
-          />
-          <Input
-            className="w-full pl-9"
-            placeholder="Search projects or clients"
-          />
-        </label>
-        <select className="h-9 rounded-bs border border-bs-border bg-bs-surface-1 px-3 text-sm text-bs-text-primary">
-          <option>Status: all</option>
-          <option>Draft</option>
-          <option>Planning</option>
-          <option>Ready</option>
-          <option>Exported</option>
-        </select>
-        <select className="h-9 rounded-bs border border-bs-border bg-bs-surface-1 px-3 text-sm text-bs-text-primary">
-          <option>Sort: last edited</option>
-          <option>Health score</option>
-          <option>Client</option>
-        </select>
-      </div>
+      <Suspense>
+        <DashboardFilters />
+      </Suspense>
 
       {atProjectCap ? (
         <Card className="mt-4 flex items-center justify-between gap-4 border-bs-accent-tint-border bg-bs-accent-tint-fill">
@@ -190,7 +198,15 @@ export default async function DashboardPage() {
           </Button>
         </div>
       ) : (
-        <div className="mt-6 grid gap-4 xl:grid-cols-3 md:grid-cols-2">
+        <Card className="mt-6 overflow-hidden p-0">
+          <div className="grid grid-cols-[minmax(220px,1.4fr)_minmax(140px,0.8fr)_120px_120px_120px_minmax(360px,auto)] border-b border-bs-border px-4 py-2.5 text-xs uppercase tracking-[0.08em] text-bs-text-muted">
+            <span>Project</span>
+            <span>Client</span>
+            <span>Status</span>
+            <span>Architecture</span>
+            <span>Updated</span>
+            <span>Actions</span>
+          </div>
           {projects.map((project) => {
             const score = project.qaReports[0]?.score ?? null;
             const archLabel =
@@ -198,71 +214,52 @@ export default async function DashboardPage() {
             const statusLabel = statusLabels[project.status] ?? project.status;
 
             return (
-              <Card
+              <div
                 key={project.id}
-                className="overflow-hidden p-0 hover:bg-bs-surface-3"
+                className="grid grid-cols-[minmax(220px,1.4fr)_minmax(140px,0.8fr)_120px_120px_120px_minmax(360px,auto)] items-center border-b border-bs-border px-4 py-3 last:border-b-0 hover:bg-bs-surface-2"
               >
-                <Link href={`/app/projects/${project.id}/pages`}>
-                  <div
-                    className={`h-28 border-b border-bs-border ${thumbnailGradient(project.id)}`}
+                <Link
+                  href={`/app/projects/${project.id}/pages`}
+                  className="flex min-w-0 items-center gap-3"
+                >
+                  <span
+                    className={`size-10 shrink-0 rounded-bs border border-bs-border ${thumbnailGradient(project.id)}`}
                   />
-                  <div className="space-y-4 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-md font-semibold text-bs-text-primary">
-                          {project.name}
-                        </p>
-                        <p className="text-sm text-bs-text-muted">
-                          {project.clientName ?? "—"}
-                        </p>
-                      </div>
-                      <Badge>{statusLabel}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between text-sm text-bs-text-secondary">
-                      <span>{archLabel}</span>
-                      <span>{formatRelativeDate(project.updatedAt)}</span>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-bs-text-primary">
+                      {project.name}
+                    </p>
                     {score !== null ? (
-                      <div>
-                        <div className="mb-2 flex items-center justify-between text-sm">
-                          <span>Theme Health Score</span>
-                          <span className="text-bs-text-primary">
-                            {score}/100
-                          </span>
-                        </div>
-                        <Progress value={score} />
+                      <div className="mt-1 flex items-center gap-2">
+                        <Progress value={score} className="h-1 w-20" />
+                        <span className="text-[10px] text-bs-text-muted">
+                          {score}/100
+                        </span>
                       </div>
                     ) : (
-                      <p className="text-xs text-bs-text-muted">
+                      <p className="mt-1 text-[10px] text-bs-text-muted">
                         No QA report yet
                       </p>
                     )}
                   </div>
                 </Link>
-                <div className="flex items-center gap-1 border-t border-bs-border p-2">
-                  {projectActions.map(({ label, icon: Icon }) => {
-                    const hrefs: Record<string, string> = {
-                      Open: `/app/projects/${project.id}/pages`,
-                      Rename: `/app/projects/${project.id}/brief`,
-                      Duplicate: "/app/new",
-                      Share: `/app/projects/${project.id}/export`,
-                      Export: `/app/projects/${project.id}/export`,
-                      Archive: "/app",
-                      Delete: "/app"
-                    };
-                    return (
-                      <Button key={label} asChild variant="ghost" size="sm">
-                        <Link href={hrefs[label] ?? "/app"}>
-                          <Icon size={13} /> {label}
-                        </Link>
-                      </Button>
-                    );
-                  })}
-                </div>
-              </Card>
+                <span className="truncate text-sm text-bs-text-secondary">
+                  {project.clientName ?? "—"}
+                </span>
+                <span>
+                  <Badge>{statusLabel}</Badge>
+                </span>
+                <span className="text-sm text-bs-text-secondary">
+                  {archLabel}
+                </span>
+                <span className="text-sm text-bs-text-muted">
+                  {formatRelativeDate(project.updatedAt)}
+                </span>
+                <ProjectActions projectId={project.id} />
+              </div>
             );
           })}
-        </div>
+        </Card>
       )}
     </AccountShell>
   );

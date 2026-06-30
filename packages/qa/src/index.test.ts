@@ -98,12 +98,32 @@ describe("buildExportBundle", () => {
       "companion-plugin-zip",
       "child-theme-zip"
     ]);
+    expect(bundle.packages[0]?.mimeType).toBe("application/zip");
+    expect(
+      Buffer.from(bundle.packages[0]?.contentBase64 ?? "", "base64")
+        .subarray(0, 2)
+        .toString("utf8")
+    ).toBe("PK");
     expect(bundle.documents.map((doc) => doc.kind)).toEqual([
       "install-guide",
       "client-editor-guide",
       "qa-report-pdf",
       "design-token-file"
     ]);
+    expect(bundle.documents[2]?.mimeType).toBe("application/pdf");
+    expect(
+      Buffer.from(bundle.documents[2]?.contentBase64 ?? "", "base64")
+        .subarray(0, 4)
+        .toString("utf8")
+    ).toBe("%PDF");
+    expect(
+      JSON.parse(
+        Buffer.from(
+          bundle.documents[3]?.contentBase64 ?? "",
+          "base64"
+        ).toString("utf8")
+      )
+    ).toMatchObject({ version: 3 });
     expect(bundle.summary.theme).toBe("Meridian Studio");
     expect(bundle.shareLink.url).toContain("/p/");
     expect(bundle.shareLink.signed).toBe(true);

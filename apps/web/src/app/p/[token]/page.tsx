@@ -1,22 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  CheckCircle2,
-  Clock,
-  Eye,
-  MessageSquare,
-  Monitor,
-  Smartphone,
-  Tablet
-} from "lucide-react";
+import { Clock, Eye, MessageSquare } from "lucide-react";
 import { Badge, Button, Card } from "@blocksmith/ui";
 import { db } from "@blocksmith/db";
-
-const viewportControls = [
-  { label: "Desktop", icon: Monitor },
-  { label: "Tablet", icon: Tablet },
-  { label: "Mobile", icon: Smartphone }
-] as const;
+import { PublicThemePreview } from "@/components/public-theme-preview";
 
 export default async function ClientPreviewPage({
   params
@@ -101,38 +88,15 @@ export default async function ClientPreviewPage({
 
       <div className="grid min-h-[calc(100vh-56px)] grid-cols-[1fr_320px]">
         <section className="p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex gap-2">
-              {viewportControls.map(({ label, icon: Icon }) => (
-                <Button
-                  key={label}
-                  variant={label === "Desktop" ? "tab" : "ghost"}
-                  data-active={label === "Desktop"}
-                  size="sm"
-                >
-                  <Icon size={14} /> {label}
-                </Button>
-              ))}
-            </div>
-            <Button variant="primary" size="sm">
-              <CheckCircle2 size={14} /> Approve theme
-            </Button>
-          </div>
-
           {project.versions[0] ? (
-            <div className="h-[calc(100vh-132px)] overflow-hidden rounded-bs-lg border border-bs-border">
-              {/* WordPress Playground will be wired here once the preview URL is stored on ThemeVersion */}
-              <div className="flex h-full flex-col items-center justify-center bg-bs-surface-1 text-bs-text-muted">
-                <p className="text-sm">
-                  Preview ready —{" "}
-                  {project.versions[0].label ??
-                    `v${project.versions[0].version}`}
-                </p>
-                <p className="mt-2 text-xs">
-                  WordPress Playground iframe will load here.
-                </p>
-              </div>
-            </div>
+            <PublicThemePreview
+              themeSlug={
+                extractThemeManifest(project.versions[0].fileManifest).themeSlug
+              }
+              themeFiles={
+                extractThemeManifest(project.versions[0].fileManifest).files
+              }
+            />
           ) : (
             <div className="flex h-[calc(100vh-132px)] items-center justify-center rounded-bs-lg border border-bs-border bg-bs-surface-1">
               <p className="text-sm text-bs-text-muted">
@@ -169,4 +133,28 @@ export default async function ClientPreviewPage({
       </div>
     </main>
   );
+}
+
+function extractThemeManifest(input: unknown): {
+  themeSlug: string;
+  files: Array<{ path: string; content: string; encoding: "utf8" | "base64" }>;
+} {
+  const manifest = input as {
+    themeSlug?: string;
+    files?: Array<{
+      path: string;
+      content: string;
+      encoding?: "utf8" | "base64";
+    }>;
+  };
+
+  return {
+    themeSlug: manifest.themeSlug ?? "blocksmith-theme",
+    files:
+      manifest.files?.map((file) => ({
+        path: file.path,
+        content: file.content,
+        encoding: file.encoding ?? "utf8"
+      })) ?? []
+  };
 }

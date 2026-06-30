@@ -2,7 +2,44 @@ import { NextResponse } from "next/server";
 import { db } from "@blocksmith/db";
 import { getProjectWithAuth } from "@/lib/auth-helpers";
 import { GitHubService } from "@blocksmith/github";
-import type { Project } from "@prisma/client";
+import { z } from "zod";
+
+const githubExportInputSchema = z.object({
+  owner: z.string().min(1),
+  repo: z.string().min(1),
+  branchName: z.string().min(1),
+  commitMessage: z.string().min(1),
+  files: z.array(
+    z.object({
+      path: z.string().min(1),
+      content: z.string()
+    })
+  ),
+  createPullRequest: z.boolean().default(true)
+});
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const project = await getProjectWithAuth(id);
+  if (!project) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const appSlug = process.env.GITHUB_APP_SLUG;
+  if (!appSlug) {
+    return NextResponse.json(
+      { error: "GitHub App not configured" },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.redirect(
+    `https://github.com/apps/${appSlug}/installations/new?state=${encodeURIComponent(id)}`
+  );
+}
 
 export async function POST(
   request: Request,
@@ -28,17 +65,16 @@ export async function POST(
   }
 
   try {
-    const body = await request.json();
-    const { owner, repo, branchName, commitMessage, files, createPullRequest } =
-      body;
-
-    // Validate required fields
-    if (!owner || !repo || !branchName || !commitMessage || !files) {
+    const body = githubExportInputSchema.safeParse(await request.json());
+    if (!body.success) {
       return NextResponse.json(
-        { error: "Missing required fields" },
-        { status: 400 }
+        { error: body.error.flatten() },
+        { status: 422 }
       );
     }
+
+    const { owner, repo, branchName, commitMessage, files, createPullRequest } =
+      body.data;
 
     // Get the latest theme version to export
     const latestVersion = await db.themeVersion.findFirst({
@@ -67,7 +103,7 @@ export async function POST(
       repo,
       branchName,
       commitMessage,
-      files: files.map((file: any) => ({
+      files: files.map((file) => ({
         path: file.path,
         content: file.content
       })),

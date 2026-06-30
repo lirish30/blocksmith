@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export type ViewportMode = "desktop" | "tablet" | "mobile";
 export type PreviewMode =
@@ -38,11 +38,15 @@ interface PreviewCanvasProps {
 }
 
 export function PreviewCanvas({
+  themeSlug,
+  themeFiles,
   viewport,
   mode,
-  onSectionClick,
   selectedSection
 }: PreviewCanvasProps) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [bootStatus, setBootStatus] = useState("Booting WordPress Playground…");
+  const [bootError, setBootError] = useState<string | null>(null);
   const iframeW = VIEWPORT_WIDTHS[viewport];
   const iframeH = VIEWPORT_HEIGHTS[viewport];
   const scale = useMemo(() => {
@@ -50,6 +54,86 @@ export function PreviewCanvas({
     if (viewport === "tablet") return 0.82;
     return 0.62;
   }, [viewport]);
+  const themeJson = useMemo(
+    () => themeFiles.find((file) => file.path === "theme.json")?.content,
+    [themeFiles]
+  );
+  const fileSignature = useMemo(
+    () =>
+      themeFiles
+        .map((file) => `${file.path}:${file.content.length}:${file.encoding}`)
+        .join("|"),
+    [themeFiles]
+  );
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe || themeFiles.length === 0) return;
+    const playgroundIframe = iframe;
+
+    let cancelled = false;
+
+    async function bootPlayground() {
+      setBootError(null);
+      setBootStatus("Booting WordPress Playground…");
+
+      try {
+        const { startPlaygroundWeb } = await import("@wp-playground/client");
+        const client = await startPlaygroundWeb({
+          iframe: playgroundIframe,
+          remoteUrl: "https://playground.wordpress.net/remote.html",
+          scope: `blocksmith-${themeSlug}-${hashSignature(fileSignature)}`
+        });
+
+        if (cancelled) return;
+        setBootStatus("Installing generated theme…");
+
+        const root = `/wordpress/wp-content/themes/${themeSlug}`;
+        await client.mkdirTree(root);
+
+        for (const file of themeFiles) {
+          const targetPath = `${root}/${file.path}`;
+          await client.mkdirTree(parentPath(targetPath));
+          await client.writeFile(targetPath, decodeThemeFile(file));
+        }
+
+        setBootStatus("Activating theme…");
+        const activation = await client.run({
+          code: `<?php
+require_once "/wordpress/wp-load.php";
+switch_theme("${escapePhpString(themeSlug)}");
+update_option("blogname", "${escapePhpString(formatThemeName(themeSlug))}");
+echo "activated";
+`
+        });
+
+        if (!activation.text.includes("activated")) {
+          throw new Error("WordPress did not confirm theme activation");
+        }
+
+        await client.goTo("/");
+        if (!cancelled) setBootStatus("Preview ready");
+      } catch (error) {
+        if (!cancelled) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "WordPress Playground failed to boot";
+          if (message.toLowerCase().includes("already booted")) {
+            setBootStatus("Preview ready");
+            return;
+          }
+          setBootError(message);
+        }
+      }
+    }
+
+    void bootPlayground();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fileSignature, themeFiles, themeSlug]);
 
   return (
     <div className="relative flex h-full w-full items-start justify-center overflow-auto bg-[#060e12] px-0 py-[21px]">
@@ -60,17 +144,7 @@ export function PreviewCanvas({
             Theme File Structure
           </p>
           <div className="grid gap-1 font-mono text-[11px]">
-            {[
-              "templates/front-page.html",
-              "templates/page.html",
-              "patterns/hero.php",
-              "patterns/project-grid.php",
-              "parts/header.html",
-              "parts/footer.html",
-              "assets/theme.css",
-              "theme.json",
-              "functions.php"
-            ].map((path) => (
+            {[...themeFiles.map((file) => file.path)].map((path) => (
               <div
                 key={path}
                 className="flex items-center gap-2 rounded-bs border border-bs-border/50 bg-bs-surface-1 px-2 py-1"
@@ -99,18 +173,7 @@ export function PreviewCanvas({
             theme.json tokens
           </p>
           <pre className="text-[10px] leading-[16px] text-bs-text-secondary">
-            {`{
-  "version": 3,
-  "settings": {
-    "color": {
-      "palette": [
-        { "slug": "primary", "color": "#1a1612" },
-        { "slug": "secondary", "color": "#f4f0ea" },
-        { "slug": "accent", "color": "#c8b89a" }
-      ]
-    }
-  }
-}`}
+            {formatJsonForPreview(themeJson)}
           </pre>
         </div>
       )}
@@ -173,7 +236,6 @@ export function PreviewCanvas({
         </div>
       )}
 
-      {/* Generated WordPress theme preview */}
       <div
         className="relative flex-none overflow-hidden rounded-[7px] bg-[#f4f0ea] shadow-[0px_0px_60px_0px_rgba(0,0,0,0.7)] transition-all duration-300"
         style={{ width: iframeW, minHeight: iframeH * scale }}
@@ -186,158 +248,86 @@ export function PreviewCanvas({
             </span>
           </div>
         )}
-        <MeridianThemePreview
-          compact={viewport !== "desktop"}
-          dimmed={mode !== "preview" && mode !== "comments"}
-          onSectionClick={onSectionClick}
+        <iframe
+          ref={iframeRef}
+          title={`${formatThemeName(themeSlug)} WordPress preview`}
+          className={`block origin-top-left border-0 bg-white transition-opacity ${
+            mode !== "preview" && mode !== "comments"
+              ? "opacity-30"
+              : "opacity-100"
+          }`}
+          style={{
+            width: iframeW,
+            height: iframeH,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left"
+          }}
+          src="https://playground.wordpress.net/remote.html"
         />
+        {(bootStatus !== "Preview ready" || bootError) && (
+          <div className="absolute inset-0 flex items-center justify-center bg-bs-bg-header/85 text-center backdrop-blur-sm">
+            <div className="max-w-xs rounded-bs-lg border border-bs-border bg-bs-surface-2 p-4">
+              <p className="text-sm font-medium text-bs-text-primary">
+                {bootError ? "Preview failed" : bootStatus}
+              </p>
+              {bootError && (
+                <p className="mt-2 text-xs leading-[17px] text-bs-text-muted">
+                  {bootError}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function MeridianThemePreview({
-  compact,
-  dimmed,
-  onSectionClick
-}: {
-  compact: boolean;
-  dimmed: boolean;
-  onSectionClick?: (sectionContext: string) => void;
-}) {
-  const projects = [
-    [
-      "Corporate",
-      "Nexum Financial HQ",
-      "https://www.figma.com/api/mcp/asset/46477436-e9bc-4cf7-b517-942e8b52b414"
-    ],
-    [
-      "Hospitality",
-      "The Aldrich Hotel",
-      "https://www.figma.com/api/mcp/asset/1f1f7705-04e6-4b7f-bb65-ce08aae6acce"
-    ],
-    [
-      "Professional",
-      "Vantage Law Group",
-      "https://www.figma.com/api/mcp/asset/a082417d-cbce-4cc5-b7cf-08a28c22630d"
-    ]
-  ] as const;
+function formatJsonForPreview(value: string | undefined) {
+  if (!value) return '  "status": "theme.json missing"';
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2)
+      .split("\n")
+      .map((line) => `  ${line}`)
+      .join("\n");
+  } catch {
+    return value
+      .split("\n")
+      .map((line) => `  ${line}`)
+      .join("\n");
+  }
+}
 
-  return (
-    <div
-      className={`min-h-[880px] bg-[#f4f0ea] font-inter text-[#1a1612] transition-opacity ${
-        dimmed ? "opacity-30" : "opacity-100"
-      }`}
-    >
-      <header
-        className="flex h-12 items-center justify-between bg-[#1a1612] px-6"
-        onClick={() => onSectionClick?.("parts/header.html")}
-      >
-        <p className="text-[12px] font-light tracking-[0.32em] text-[#c8b89a]">
-          MERIDIAN STUDIO
-        </p>
-        <nav className="flex items-center gap-7 text-[12px] font-light text-[#8b7a62]">
-          {!compact && (
-            <>
-              <button type="button">Work</button>
-              <button type="button">Services</button>
-              <button type="button">About</button>
-              <button type="button">Industries</button>
-            </>
-          )}
-          <button
-            className="rounded-[3px] bg-[#e2d4ba] px-4 py-2 text-[12px] font-semibold text-[#1a1612]"
-            type="button"
-          >
-            Inquire
-          </button>
-        </nav>
-      </header>
+function parentPath(path: string) {
+  return path.split("/").slice(0, -1).join("/") || "/";
+}
 
-      <section
-        className="relative h-[280px] overflow-hidden"
-        onClick={() => onSectionClick?.("patterns/hero.php")}
-      >
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage:
-              "url('https://www.figma.com/api/mcp/asset/393eb4ad-220a-40fd-9891-0f88e8a56891')"
-          }}
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(26,22,18,0.92)_0%,rgba(26,22,18,0.64)_42%,rgba(26,22,18,0.26)_100%)]" />
-        <div className="relative flex h-full flex-col justify-end px-7 pb-8 text-white">
-          <p className="text-[9px] font-light uppercase tracking-[0.24em] text-[#c8b89a]">
-            Premium commercial interiors
-          </p>
-          <h1 className="mt-3 max-w-[260px] text-[28px] font-light leading-[1.07] tracking-[0]">
-            Spaces that define
-            <br />
-            how business feels.
-          </h1>
-          <button
-            className="mt-5 flex h-8 w-[134px] items-center justify-center gap-3 bg-[#d6c6a8] text-[12px] font-semibold text-[#1a1612]"
-            type="button"
-          >
-            View our work <span aria-hidden>→</span>
-          </button>
-        </div>
-      </section>
+function decodeThemeFile(file: ThemeFile): string | Uint8Array {
+  if (file.encoding === "utf8") return file.content;
+  const binary = atob(file.content);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
 
-      <section
-        className="px-7 py-10"
-        onClick={() => onSectionClick?.("patterns/project-grid.php")}
-      >
-        <div className="flex items-start justify-between">
-          <h2 className="text-[20px] font-light leading-7">
-            Selected Projects
-          </h2>
-          <button
-            className="mt-2 text-[9px] font-light uppercase tracking-[0.03em] text-[#8b7a62]"
-            type="button"
-          >
-            All →
-          </button>
-        </div>
-        <div
-          className={`mt-6 grid gap-4 ${compact ? "grid-cols-1" : "grid-cols-3"}`}
-        >
-          {projects.map(([category, title, image]) => (
-            <article key={title}>
-              <div
-                className="h-32 bg-cover bg-center"
-                style={{ backgroundImage: `url('${image}')` }}
-              />
-              <p className="mt-2 text-[8px] font-light uppercase tracking-[0.1em] text-[#8b7a62]">
-                {category}
-              </p>
-              <h3 className="mt-0.5 text-[14px] font-medium leading-5">
-                {title}
-              </h3>
-            </article>
-          ))}
-        </div>
-      </section>
+function escapePhpString(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
 
-      <section className="px-7 py-10 text-center">
-        <h2 className="text-[20px] font-light leading-7">
-          Ready to transform your space?
-        </h2>
-        <p className="mt-2 text-[12px] font-light text-[#5a4e3a]">
-          Contact us for a consultation.
-        </p>
-        <button
-          className="mt-5 h-9 border border-[#c8b89a] px-7 text-[12px] font-medium text-[#c8b89a]"
-          type="button"
-        >
-          Start a project
-        </button>
-      </section>
+function formatThemeName(slug: string) {
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`)
+    .join(" ");
+}
 
-      <footer className="flex h-[62px] items-center justify-between border-t border-[#e0d8cc] px-7 text-[10px] text-[#6a5a48]">
-        <p className="tracking-[0.16em]">MERIDIAN STUDIO</p>
-        <p>© 2024 Meridian Studio.</p>
-      </footer>
-    </div>
-  );
+function hashSignature(value: string) {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(16);
 }

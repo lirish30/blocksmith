@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import {
+  Code2,
   File,
   Folder,
   Monitor,
   RefreshCw,
+  RotateCcw,
   Shuffle,
   Shield,
   Smartphone,
@@ -33,69 +35,13 @@ interface ThemeVersionRow {
   fileManifest: unknown;
 }
 
-const demoThemeFiles: ThemeFile[] = [
-  {
-    path: "templates/front-page.html",
-    encoding: "utf8",
-    content:
-      '<!-- wp:template-part {"slug":"header"} /--><main>Meridian Studio</main>'
-  },
-  {
-    path: "templates/page.html",
-    encoding: "utf8",
-    content: "<!-- wp:post-title /--><!-- wp:post-content /-->"
-  },
-  {
-    path: "patterns/hero.php",
-    encoding: "utf8",
-    content: "<?php /* Spaces that define how business feels. */ ?>"
-  },
-  {
-    path: "patterns/project-grid.php",
-    encoding: "utf8",
-    content:
-      "<?php /* Nexum Financial HQ / The Aldrich Hotel / Vantage Law Group */ ?>"
-  },
-  {
-    path: "parts/header.html",
-    encoding: "utf8",
-    content: "<header>MERIDIAN STUDIO</header>"
-  },
-  {
-    path: "parts/footer.html",
-    encoding: "utf8",
-    content: "<footer>Meridian Studio</footer>"
-  },
-  {
-    path: "assets/theme.css",
-    encoding: "utf8",
-    content: ":root{--accent:#c8b89a}"
-  },
-  { path: "theme.json", encoding: "utf8", content: '{"version":3}' },
-  {
-    path: "functions.php",
-    encoding: "utf8",
-    content: "<?php // Meridian Studio theme setup"
-  }
-];
-
-const demoVersion: ThemeVersionRow = {
-  id: "demo-v3",
-  version: 3,
-  label: "current",
-  createdAt: "2026-06-28T20:00:00.000Z",
-  fileCount: demoThemeFiles.length,
-  themeSlug: "meridian-studio",
-  fileManifest: {
-    themeSlug: "meridian-studio",
-    files: demoThemeFiles
-  }
-};
-
 // ---------------------------------------------------------------------------
 // Version History Panel
 // ---------------------------------------------------------------------------
 function VersionHistoryPanel({
+  versions,
+  activeVersionId,
+  onRestore,
   onSelect
 }: {
   versions: ThemeVersionRow[];
@@ -103,31 +49,29 @@ function VersionHistoryPanel({
   onRestore: (versionId: string) => void;
   onSelect: (version: ThemeVersionRow) => void;
 }) {
-  const items = [
-    { label: "v3 — current", active: true },
-    { label: "v2 — portfolio update", active: false },
-    { label: "v1 — initial", active: false }
-  ];
-
   return (
     <div className="grid gap-2 font-mono text-[9px]">
-      {items.map((item) => (
-        <button
-          key={item.label}
-          className={`flex items-center gap-1.5 text-left ${
-            item.active ? "text-bs-accent-light" : "text-bs-text-faint"
-          }`}
-          type="button"
-          onClick={() => onSelect(demoVersion)}
-        >
-          <span
-            className={`size-[6px] rounded-bs-full ${
-              item.active ? "bg-bs-accent" : "bg-bs-surface-4"
+      {versions.map((version) => {
+        const active = version.id === activeVersionId;
+        return (
+          <button
+            key={version.id}
+            className={`flex items-center gap-1.5 text-left ${
+              active ? "text-bs-accent-light" : "text-bs-text-faint"
             }`}
-          />
-          {item.label}
-        </button>
-      ))}
+            type="button"
+            onClick={() => onSelect(version)}
+            onDoubleClick={() => onRestore(version.id)}
+          >
+            <span
+              className={`size-[6px] rounded-bs-full ${
+                active ? "bg-bs-accent" : "bg-bs-surface-4"
+              }`}
+            />
+            v{version.version} — {version.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -149,37 +93,40 @@ export function PreviewWorkspace({
   onSectionClick,
   onSectionRegenerated
 }: PreviewWorkspaceProps) {
-  const [versions, setVersions] = useState<ThemeVersionRow[]>([demoVersion]);
+  const [versions, setVersions] = useState<ThemeVersionRow[]>([]);
   const [activeVersion, setActiveVersion] = useState<ThemeVersionRow | null>(
-    demoVersion
+    null
   );
-  const [themeFiles, setThemeFiles] = useState<ThemeFile[]>(demoThemeFiles);
+  const [themeFiles, setThemeFiles] = useState<ThemeFile[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
   const [previewMode, setPreviewMode] = useState<PreviewMode>("preview");
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [regeneratingSection, setRegeneratingSection] = useState(false);
   const [sectionError, setSectionError] = useState<string | null>(null);
+  const [showDiff, setShowDiff] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<ThemeFile | null>(null);
+  const [canvasRefreshKey, setCanvasRefreshKey] = useState(0);
 
   async function fetchVersions() {
     setLoadingVersions(true);
     try {
       const res = await fetch(`/api/projects/${projectId}/versions`);
       if (!res.ok) {
-        setVersions([demoVersion]);
-        setActiveVersion(demoVersion);
+        setVersions([]);
+        setActiveVersion(null);
         return;
       }
       const { versions: rows } = (await res.json()) as {
         versions: ThemeVersionRow[];
       };
-      const nextRows = rows.length > 0 ? rows : [demoVersion];
+      const nextRows = rows.length > 0 ? rows : [];
       setVersions(nextRows);
       // On first load or after refresh, auto-select latest
-      setActiveVersion(nextRows[0]!);
+      setActiveVersion(nextRows[0] ?? null);
     } catch {
-      setVersions([demoVersion]);
-      setActiveVersion(demoVersion);
+      setVersions([]);
+      setActiveVersion(null);
     } finally {
       setLoadingVersions(false);
     }
@@ -192,7 +139,10 @@ export function PreviewWorkspace({
 
   // Sync theme files when active version changes
   useEffect(() => {
-    if (!activeVersion?.fileManifest) return;
+    if (!activeVersion?.fileManifest) {
+      setThemeFiles([]);
+      return;
+    }
     const manifest = activeVersion.fileManifest as { files: ThemeFile[] };
     setThemeFiles(manifest.files ?? []);
   }, [activeVersion]);
@@ -257,6 +207,7 @@ export function PreviewWorkspace({
     (activeVersion?.fileManifest as { themeSlug?: string } | null)?.themeSlug ??
     activeVersion?.themeSlug ??
     "blocksmith-theme";
+  const diffRows = buildDiffRows(activeVersion, versions[1] ?? null);
 
   const folders = Array.from(
     new Set(
@@ -274,10 +225,6 @@ export function PreviewWorkspace({
         <span className="text-sm">Loading theme preview…</span>
       </div>
     );
-  }
-
-  if (!activeVersion) {
-    return null;
   }
 
   return (
@@ -315,7 +262,7 @@ export function PreviewWorkspace({
             <div className="flex items-center gap-1.5 rounded-bs border border-[rgba(255,255,255,0.07)] bg-[rgba(255,255,255,0.04)] px-3 py-[5px]">
               <Shield size={11} className="text-[rgba(255,255,255,0.28)]" />
               <span className="font-mono text-[11px] text-[rgba(255,255,255,0.28)]">
-                interior-design-preview.local
+                {themeSlug}.preview.local
               </span>
             </div>
           </div>
@@ -343,12 +290,16 @@ export function PreviewWorkspace({
             <button
               className="rounded-bs p-1.5 text-[rgba(255,255,255,0.32)] hover:text-[rgba(255,255,255,0.55)]"
               aria-label="Undo preview action"
+              type="button"
+              onClick={() => setSelectedSection(null)}
             >
-              <RefreshCw size={13} />
+              <RotateCcw size={13} />
             </button>
             <button
               className="rounded-bs p-1.5 text-[rgba(255,255,255,0.32)] hover:text-[rgba(255,255,255,0.55)]"
               aria-label="Refresh preview"
+              type="button"
+              onClick={() => setCanvasRefreshKey((key) => key + 1)}
             >
               <RefreshCw size={13} />
             </button>
@@ -359,6 +310,7 @@ export function PreviewWorkspace({
         <div className="flex min-h-0 flex-1">
           <div className="relative min-h-0 flex-1 overflow-hidden">
             <PreviewCanvas
+              key={`${activeVersion?.id ?? "empty"}-${canvasRefreshKey}`}
               themeSlug={themeSlug}
               themeFiles={themeFiles}
               viewport={viewport}
@@ -366,6 +318,13 @@ export function PreviewWorkspace({
               onSectionClick={handleSectionClick}
               selectedSection={selectedSection}
             />
+            {!activeVersion && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-bs-bg/80">
+                <p className="rounded-bs border border-bs-border bg-bs-surface-1 px-3 py-2 text-xs text-bs-text-muted">
+                  Generate a theme to load the live WordPress preview.
+                </p>
+              </div>
+            )}
 
             {selectedSection && (
               <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-bs-full border border-bs-accent/40 bg-bs-bg-header px-3 py-1.5 text-[11px] shadow-lg">
@@ -398,6 +357,46 @@ export function PreviewWorkspace({
                 {sectionError}
               </div>
             )}
+
+            {showDiff && (
+              <div className="absolute inset-x-6 bottom-6 z-30 max-h-[52vh] overflow-hidden rounded-bs-lg border border-bs-border bg-bs-bg-header shadow-lg">
+                <div className="flex items-center justify-between border-b border-bs-border px-3 py-2">
+                  <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+                    Version diff
+                  </p>
+                  <button
+                    className="text-xs text-bs-text-muted hover:text-bs-text-secondary"
+                    type="button"
+                    onClick={() => setShowDiff(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="max-h-[44vh] overflow-auto p-3">
+                  {diffRows.length > 0 ? (
+                    <div className="grid gap-2 font-mono text-[10px]">
+                      {diffRows.map((row) => (
+                        <div
+                          key={row.path}
+                          className="rounded-bs border border-bs-border bg-bs-surface-1 p-2"
+                        >
+                          <p className="text-bs-accent">
+                            {row.status} {row.path}
+                          </p>
+                          <pre className="mt-2 whitespace-pre-wrap text-bs-text-muted">
+                            {row.preview}
+                          </pre>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-bs-text-muted">
+                      No previous version is available to compare.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -420,6 +419,7 @@ export function PreviewWorkspace({
                     key={file.path}
                     className="flex min-w-0 items-center gap-1.5 rounded-bs py-0.5 pl-4 pr-1 text-left text-bs-accent hover:bg-bs-surface-2"
                     type="button"
+                    onClick={() => setSelectedFile(file)}
                   >
                     <File size={8} className="shrink-0" />
                     <span className="truncate">
@@ -434,6 +434,7 @@ export function PreviewWorkspace({
               key={file.path}
               className="flex min-w-0 items-center gap-1.5 rounded-bs px-1 py-0.5 text-left text-bs-accent hover:bg-bs-surface-2"
               type="button"
+              onClick={() => setSelectedFile(file)}
             >
               <File size={8} className="shrink-0" />
               <span className="truncate">{file.path}</span>
@@ -447,7 +448,7 @@ export function PreviewWorkspace({
           </p>
           <VersionHistoryPanel
             versions={versions.slice(0, 3)}
-            activeVersionId={activeVersion.id}
+            activeVersionId={activeVersion?.id ?? ""}
             onRestore={(v) => {
               void handleRestore(v);
             }}
@@ -458,11 +459,69 @@ export function PreviewWorkspace({
           <button
             className="mt-3 flex h-7 w-full items-center justify-center gap-1 rounded-bs border border-bs-border text-[9px] text-bs-text-muted hover:text-bs-accent"
             type="button"
+            onClick={() => setShowDiff(true)}
           >
             View diff
           </button>
         </div>
       </aside>
+      {selectedFile ? (
+        <aside className="w-[360px] flex-none overflow-hidden border-l border-bs-border bg-bs-bg-header">
+          <div className="flex items-center justify-between gap-3 border-b border-bs-border px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Code2 size={13} className="shrink-0 text-bs-accent" />
+              <p className="truncate font-mono text-[10px] text-bs-accent">
+                {selectedFile.path}
+              </p>
+            </div>
+            <button
+              className="text-xs text-bs-text-muted hover:text-bs-text-secondary"
+              type="button"
+              onClick={() => setSelectedFile(null)}
+            >
+              Close
+            </button>
+          </div>
+          <pre className="h-full overflow-auto whitespace-pre-wrap p-3 font-mono text-[10px] leading-[16px] text-bs-text-secondary">
+            {selectedFile.encoding === "base64"
+              ? "[base64 asset]"
+              : selectedFile.content}
+          </pre>
+        </aside>
+      ) : null}
     </div>
   );
+}
+
+function buildDiffRows(
+  current: ThemeVersionRow | null,
+  previous: ThemeVersionRow | null
+) {
+  if (!current || !previous) return [];
+  const currentFiles = manifestFiles(current);
+  const previousFiles = manifestFiles(previous);
+  const paths = Array.from(
+    new Set([...currentFiles.keys(), ...previousFiles.keys()])
+  ).sort();
+
+  return paths
+    .map((path) => {
+      const currentFile = currentFiles.get(path);
+      const previousFile = previousFiles.get(path);
+      if (currentFile?.content === previousFile?.content) return null;
+
+      const status = !previousFile ? "+" : !currentFile ? "-" : "~";
+      const preview = currentFile
+        ? currentFile.content.slice(0, 900)
+        : (previousFile?.content.slice(0, 900) ?? "");
+      return { path, status, preview };
+    })
+    .filter((row): row is { path: string; status: string; preview: string } =>
+      Boolean(row)
+    );
+}
+
+function manifestFiles(version: ThemeVersionRow) {
+  const manifest = version.fileManifest as { files?: ThemeFile[] };
+  return new Map((manifest.files ?? []).map((file) => [file.path, file]));
 }

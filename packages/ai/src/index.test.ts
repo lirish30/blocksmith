@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   parseBriefToProjectSpec,
+  promptRegistry,
   projectSpecSchema,
   repairStructuredOutput,
+  revisionPrompts,
   routeModelForTask
 } from "./index";
+import {
+  clientTranslatorPrompt,
+  designDirectorPrompt,
+  revisionAgentPrompt,
+  sitemapPlannerPrompt
+} from "../prompts";
 
 describe("Phase 1 AI scaffold", () => {
   it("parses a messy service-business brief into a validated project spec", () => {
@@ -46,5 +54,14 @@ describe("Phase 1 AI scaffold", () => {
     expect(routeModelForTask("plan").reasoning).toBe("high");
     expect(routeModelForTask("copy-edit").costTier).toBe("low");
     expect(routeModelForTask("code").structuredOutput).toBe(true);
+  });
+
+  it("loads agent prompts from versioned prompt files", () => {
+    expect(promptRegistry.sitemapPlanner.system).toBe(sitemapPlannerPrompt);
+    expect(promptRegistry.designDirector.system).toBe(designDirectorPrompt);
+    expect(revisionPrompts.clientTranslator.system).toBe(
+      clientTranslatorPrompt
+    );
+    expect(revisionPrompts.revisionAgent.system).toBe(revisionAgentPrompt);
   });
 });

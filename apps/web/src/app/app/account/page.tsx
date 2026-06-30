@@ -3,32 +3,48 @@ import {
   Bell,
   Download,
   Github,
-  KeyRound,
   Mail,
   ShieldAlert,
   UserCircle2
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Badge, Button, Card, Input } from "@blocksmith/ui";
+import { Badge, Button, Card } from "@blocksmith/ui";
 import { AccountShell } from "@/components/account-shell";
-
-const notifications = [
-  ["Export ready emails", true],
-  ["QA failures and security warnings", true],
-  ["Product updates", false],
-  ["Weekly usage summary", true]
-] as const;
+import { AccountSettingsForm } from "@/components/account-settings-form";
+import { getAuthContext } from "@/lib/auth-helpers";
+import { db } from "@blocksmith/db";
 
 const connectedAccounts: {
   name: string;
-  status: string;
   icon: LucideIcon;
 }[] = [
-  { name: "Google", status: "Connected", icon: Mail },
-  { name: "GitHub", status: "Connect for repository exports", icon: Github }
+  { name: "Google", icon: Mail },
+  { name: "GitHub", icon: Github }
 ];
 
-export default function AccountPage() {
+export default async function AccountPage() {
+  const ctx = await getAuthContext();
+  if (!ctx) {
+    return (
+      <AccountShell>
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <p className="text-lg font-semibold">Setting up your workspace…</p>
+          <p className="mt-2 text-sm text-bs-text-secondary">
+            Your account is being created. Refresh in a moment.
+          </p>
+        </div>
+      </AccountShell>
+    );
+  }
+
+  const [user, settings] = await Promise.all([
+    db.user.findUnique({
+      where: { id: ctx.userId },
+      select: { name: true, email: true }
+    }),
+    db.accountSetting.findUnique({ where: { userId: ctx.userId } })
+  ]);
+
   return (
     <AccountShell>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -53,89 +69,31 @@ export default function AccountPage() {
 
       <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_360px]">
         <section className="space-y-4">
-          <Card>
-            <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-bs-full border border-bs-border bg-bs-surface-3">
-                <UserCircle2 className="text-bs-accent" size={22} />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-bs-text-primary">
-                  Profile
-                </h2>
-                <p className="text-sm text-bs-text-secondary">
-                  This profile appears in team membership, invites, and client
-                  approval activity.
-                </p>
-              </div>
-            </div>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <label className="grid gap-2 text-sm">
-                Name
-                <Input defaultValue="Logan Irish" />
-              </label>
-              <label className="grid gap-2 text-sm">
-                Email
-                <Input defaultValue="logan@example.com" type="email" />
-              </label>
-              <label className="grid gap-2 text-sm md:col-span-2">
-                Avatar
-                <input
-                  className="rounded-bs border border-dashed border-bs-border bg-bs-surface-1 p-4 text-sm text-bs-text-secondary file:mr-3 file:rounded-bs file:border-0 file:bg-bs-accent-tint-fill file:px-3 file:py-2 file:text-bs-accent-light"
-                  type="file"
-                />
-              </label>
-            </div>
-            <Button className="mt-5" variant="primary">
-              Save profile
-            </Button>
-          </Card>
+          <AccountSettingsForm
+            hasPasswordProvider
+            initial={{
+              name: user?.name ?? "",
+              email: user?.email ?? "",
+              defaultArchitecture:
+                settings?.defaultArchitecture ?? "block_theme",
+              exportReadyEmails: settings?.exportReadyEmails ?? true,
+              productUpdates: settings?.productUpdates ?? true
+            }}
+          />
 
           <Card>
             <div className="flex items-center gap-2">
-              <KeyRound size={16} className="text-bs-accent" />
+              <UserCircle2 size={16} className="text-bs-accent" />
               <h2 className="text-lg font-semibold text-bs-text-primary">
-                Password
+                Default export package
               </h2>
             </div>
-            <div className="mt-5 grid gap-4 md:grid-cols-3">
-              <label className="grid gap-2 text-sm">
-                Current password
-                <Input type="password" />
-              </label>
-              <label className="grid gap-2 text-sm">
-                New password
-                <Input type="password" />
-              </label>
-              <label className="grid gap-2 text-sm">
-                Confirm password
-                <Input type="password" />
-              </label>
-            </div>
-            <Button className="mt-5" variant="ghost">
-              Update password
+            <p className="mt-3 text-sm text-bs-text-secondary">
+              Export packaging is configured per project on the Export tab.
+            </p>
+            <Button asChild className="mt-4" variant="ghost">
+              <Link href="/app">Open projects</Link>
             </Button>
-          </Card>
-
-          <Card>
-            <h2 className="text-lg font-semibold text-bs-text-primary">
-              Default build settings
-            </h2>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <label className="grid gap-2 text-sm">
-                Default architecture
-                <select className="h-9 rounded-bs border border-bs-border bg-bs-surface-1 px-3 text-sm text-bs-text-primary">
-                  <option>Block Theme / FSE</option>
-                  <option>Hybrid ACF</option>
-                </select>
-              </label>
-              <label className="grid gap-2 text-sm">
-                Default export package
-                <select className="h-9 rounded-bs border border-bs-border bg-bs-surface-1 px-3 text-sm text-bs-text-primary">
-                  <option>Theme ZIP + install guide</option>
-                  <option>Theme ZIP + child theme + docs</option>
-                </select>
-              </label>
-            </div>
           </Card>
         </section>
 
@@ -148,7 +106,7 @@ export default function AccountPage() {
               </h2>
             </div>
             <div className="mt-4 space-y-3">
-              {connectedAccounts.map(({ name, status, icon: Icon }) => (
+              {connectedAccounts.map(({ name, icon: Icon }) => (
                 <div
                   key={name}
                   className="flex items-center justify-between gap-3 rounded-bs border border-bs-border bg-bs-surface-1 p-3"
@@ -157,7 +115,13 @@ export default function AccountPage() {
                     <Icon size={15} className="text-bs-accent" />
                     <span className="text-sm text-bs-text-primary">{name}</span>
                   </div>
-                  <Badge>{status}</Badge>
+                  {name === "GitHub" ? (
+                    <Button asChild size="sm" variant="ghost">
+                      <Link href="/api/github/connect">Connect</Link>
+                    </Button>
+                  ) : (
+                    <Badge>Connected</Badge>
+                  )}
                 </div>
               ))}
             </div>
@@ -170,17 +134,9 @@ export default function AccountPage() {
                 Notifications
               </h2>
             </div>
-            <div className="mt-4 space-y-3">
-              {notifications.map(([label, checked]) => (
-                <label
-                  key={label}
-                  className="flex items-center justify-between gap-4 rounded-bs border border-bs-border bg-bs-surface-1 p-3 text-sm"
-                >
-                  <span>{label}</span>
-                  <input type="checkbox" defaultChecked={checked} />
-                </label>
-              ))}
-            </div>
+            <p className="mt-3 text-sm text-bs-text-secondary">
+              Email preferences are saved with your profile settings above.
+            </p>
           </Card>
 
           <Card className="border-bs-danger/40">

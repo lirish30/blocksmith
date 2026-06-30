@@ -88,4 +88,27 @@ describe("Phase 7 WordPress depth theme output", () => {
       ])
     );
   });
+
+  it("exports wp-admin global settings for theme identity and selected styles", async () => {
+    const spec = parseBriefToProjectSpec(`
+      Meridian Interiors is an interior design studio for high-end homeowners.
+      Goal: book consultations. Budget is $12k. Needs Home, Services, Projects,
+      About, Contact, ACF Pro.
+    `);
+    const sitemap = await runSitemapPlanner(spec);
+    const { directions } = await runDesignDirector(spec, sitemap);
+    const theme = buildTheme(spec, sitemap, directions[0]!, 1);
+    const functionsPhp = theme.files.find(
+      (file) => file.path === "functions.php"
+    )?.content;
+    const styleCss = theme.files.find(
+      (file) => file.path === "style.css"
+    )?.content;
+
+    expect(functionsPhp).toContain("add_theme_page");
+    expect(functionsPhp).toContain("blocksmith_global_settings");
+    expect(functionsPhp).toContain("--wp--preset--color--primary");
+    expect(functionsPhp).toContain("custom-logo");
+    expect(styleCss).toContain("Customize colors, fonts, and theme identity");
+  });
 });

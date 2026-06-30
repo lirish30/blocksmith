@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Card } from "@blocksmith/ui";
+import { blogPosts } from "@/lib/blog-content";
 
-const posts = [
-  "Why native block themes still win for client ownership",
-  "The freelancer handoff checklist for WordPress theme delivery",
-  "How to scope plugin boundaries before a theme build"
-];
+export const metadata = {
+  title: "Blog — Blocksmith",
+  description:
+    "WordPress theme studio notes for freelancers and agencies shipping native block themes."
+};
 
 export default function BlogPage() {
   return (
@@ -22,14 +23,22 @@ export default function BlogPage() {
             WordPress theme studio notes
           </h1>
           <div className="mt-8 space-y-3">
-            {posts.map((post) => (
-              <Card key={post}>
-                <p className="text-md font-semibold">{post}</p>
-                <p className="mt-2 text-sm text-bs-text-secondary">
-                  Launch article stub with the final route, metadata target, and
-                  editorial topic defined.
-                </p>
-              </Card>
+            {blogPosts.map((post) => (
+              <Link key={post.slug} href={`/blog/${post.slug}`}>
+                <Card className="transition hover:bg-bs-surface-3">
+                  <p className="text-md font-semibold">{post.title}</p>
+                  <p className="mt-1 text-xs text-bs-text-muted">
+                    {new Date(post.date).toLocaleDateString("en-US", {
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric"
+                    })}
+                  </p>
+                  <p className="mt-2 text-sm text-bs-text-secondary">
+                    {post.excerpt}
+                  </p>
+                </Card>
+              </Link>
             ))}
           </div>
         </section>

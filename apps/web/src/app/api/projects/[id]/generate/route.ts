@@ -5,16 +5,19 @@ import {
   designDirectionSchema,
   type ProjectSpec
 } from "@blocksmith/ai";
-import { buildTheme, validateThemeManifest } from "@blocksmith/theme-engine";
 import { usageSummary, gateFor } from "@/lib/billing-data";
 import { logEvent } from "@/lib/observability";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const requestBody = (await request.json().catch(() => ({}))) as {
+    kind?: string;
+    cpt?: string;
+  };
   const generationGate = gateFor(usageSummary, "generation");
 
   if (!generationGate.allowed) {
@@ -43,8 +46,7 @@ export async function POST(
     where: { id },
     include: {
       brief: true,
-      directions: { where: { isSelected: true } },
-      versions: { orderBy: { version: "desc" }, take: 1 }
+      directions: { where: { isSelected: true } }
     }
   });
 
@@ -61,6 +63,37 @@ export async function POST(
     return NextResponse.json(
       { error: "Project has no brief" },
       { status: 422 }
+    );
+  }
+
+  if (
+    requestBody.kind === "companion-plugin" ||
+    requestBody.kind === "sample-content"
+  ) {
+    const job = await db.generationJob.create({
+      data: {
+        projectId: id,
+        kind: requestBody.kind,
+        status: "queued",
+        phase: requestBody.kind === "sample-content" ? "data" : "export",
+        progress: 0,
+        input: JSON.parse(
+          JSON.stringify({
+            projectId: id,
+            cpt: requestBody.cpt ?? null,
+            structuredSpec: project.brief.structuredSpec
+          })
+        ) as object
+      }
+    });
+
+    return NextResponse.json(
+      {
+        jobId: job.id,
+        status: job.status,
+        statusUrl: `/api/jobs/${job.id}/events`
+      },
+      { status: 202 }
     );
   }
 
@@ -89,46 +122,43 @@ export async function POST(
     patternChoices: selectedDirection.patternChoices
   });
 
-  const nextVersion = (project.versions[0]?.version ?? 0) + 1;
-
-  // Build the theme (synchronous, in-process for now — Phase 3 moves to worker)
-  const manifest = buildTheme(spec, sitemap, direction, nextVersion);
-  validateThemeManifest(manifest);
-
-  // Persist as a ThemeVersion (file contents stored inline in fileManifest for now)
-  const version = await db.themeVersion.create({
+  const job = await db.generationJob.create({
     data: {
       projectId: id,
-      version: nextVersion,
-      label: `v${nextVersion} — ${direction.label}`,
-      fileManifest: JSON.parse(JSON.stringify(manifest)) as object
+      kind: "theme-generate",
+      status: "queued",
+      phase: "plan",
+      progress: 0,
+      input: JSON.parse(
+        JSON.stringify({
+          projectId: id,
+          spec,
+          sitemap,
+          direction
+        })
+      ) as object
     }
   });
 
   await db.project.update({
     where: { id },
-    data: { status: "reviewing" }
+    data: { status: "generating" }
   });
 
   logEvent({
-    name: "theme_generated",
+    name: "theme_generation_enqueued",
     projectId: id,
     details: {
-      version: nextVersion,
-      fileCount: manifest.files.length
+      jobId: job.id
     }
   });
 
   return NextResponse.json(
     {
-      version: {
-        id: version.id,
-        version: version.version,
-        label: version.label,
-        fileCount: manifest.files.length,
-        themeSlug: manifest.themeSlug
-      }
+      jobId: job.id,
+      status: job.status,
+      statusUrl: `/api/jobs/${job.id}/events`
     },
-    { status: 201 }
+    { status: 202 }
   );
 }

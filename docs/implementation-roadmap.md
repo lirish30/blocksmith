@@ -1,28 +1,33 @@
 # Blocksmith — Implementation Roadmap
 
-> The end-to-end build plan, from an empty repository to a product customers can
-> **purchase and use**. Work top-to-bottom. Each task is a checkbox — check it
-> only when implemented, reviewed, and verified. Pair with [`PRD.md`](./PRD.md)
-> and [`design-system.md`](./design-system.md).
+> **The single source of truth for implementation tasks.** This file absorbs
+> and supersedes the former `design-gap-report.md` and `launch-gap-analysis.md`
+> (both deleted). The [`launch-checklist.md`](./launch-checklist.md) remains as
+> a short operational runbook that points back here. Pair with
+> [`PRD.md`](./PRD.md), [`design-system.md`](./design-system.md), and
+> [`screens-and-navigation.md`](./screens-and-navigation.md).
 
-**Legend:** 🧱 foundation · 🤖 AI · 🎨 UI · ⚙️ backend · 💳 commerce · 🚀 launch
-**Status line (keep updated at top):**
-`Current phase: 7.5 — App wiring complete · Last verified: 2026-06-28 · Next: Smoke-test the full magic-moment flow and begin Phase 8`
-
-**Definition of Done (every task):** implemented · matches design system ·
-typed (no `any` leaks) · reviewed (`/code-review`) · tested/verified · docs
-updated if behavior changed.
-
-> **Production-readiness note (2026-06-28):** Phase 7 being checked means the
-> code-side WordPress-depth surfaces exist. It does **not** mean the app is
-> production-ready. Before Phase 8 starts, the full app must be wired to real
-> services, verified against the Figma frames, and smoke-tested through sign-up
-> → brief → directions → generated page/preview → chat revision → QA →
-> professional WordPress theme/plugin export.
+**Status line (keep updated):**
+`Current phase: C complete — builder workflow edits wired for full-project brief, style saves, CPT adds, file/code inspection, and dashboard table actions · Last verified: 2026-06-30 · Next: Phase D (design fidelity / Figma conformance)`
 
 ---
 
-## North Star & Sequencing
+## How to use this roadmap
+
+- **Work top-to-bottom within a phase.** Phases are ordered so each is
+  independently shippable and verifiable.
+- **Check a box only when** implemented · matches design system · typed (no
+  `any` leaks) · reviewed · tested/verified · docs updated if behavior changed.
+- **Tags:** 🤖 agent-doable · 🧑 human-in-loop (credentials, accounts, legal) ·
+  🤝 agent prepares, human completes externally.
+- **Truth over optimism:** tasks previously marked "done" but stubbed in code
+  have been re-opened with their true status.
+- **Removal over decoration:** any button that cannot be wired to serve the
+  product goal is removed, not left as a dead end.
+
+---
+
+## North Star
 
 Ship the **narrow MVP magic moment** first:
 
@@ -31,296 +36,261 @@ Ship the **narrow MVP magic moment** first:
 > by chat, runs QA, and exports a clean theme ZIP + install guide — in under 10
 > minutes._
 
-Everything in Phase 0–3 exists to make that one flow real and trustworthy.
-Phases 4–7 add the professional workflow, WordPress depth, commerce, and the
-agency/marketplace moat. **Do not build breadth before the magic moment works.**
+Phases A–C make that flow real with zero dead buttons. Phases D–G add design
+fidelity, production wiring, content, and launch verification. The Appendix
+(marketplace, agency platform, WooCommerce depth) is explicitly deferred.
+
+**Mantra:** Export the theme. Own the code. Keep the client.
 
 ---
 
-## Phase 0 — Foundations 🧱
+## Phase A — Make the magic moment actually work
 
-- [x] Initialize monorepo (`apps/web`, `apps/worker`, `packages/*`) per
-      [PRD §7.3](./PRD.md#73-monorepo-layout-proposed); pnpm + turborepo.
-- [x] Tooling: TypeScript strict, ESLint, Prettier, commit hooks, CI (lint +
-      typecheck + test on PR).
-- [x] Next.js App Router app boots; environment config + secrets management.
-- [x] Provision PostgreSQL (Supabase/managed) + Redis + S3-compatible storage
-      (R2/S3); connection wiring in `packages/db`.
-- [x] ORM (Prisma or Drizzle) + first migration for [data model](./PRD.md#10-data-model):
-      User, Team, Project, ProjectBrief, ThemeVersion, Component, Asset,
-      QAReport, GenerationJob.
-- [x] Auth (Clerk or Supabase Auth): sign up / sign in / sessions; Team created
-      on signup; user↔team membership.
-- [x] Job runner (Inngest or BullMQ) wired between `web` and `worker` with a
-      sample async job + status streaming (SSE/websocket).
-- [x] **Design system foundation:** encode [design-system.md](./design-system.md)
-      tokens (§2–§4) as CSS variables + Tailwind theme; load Inter; build base
-      `ui/` primitives (Button, Card, Tab, Badge, Toggle, Input, Progress,
-      Table, Accordion) restyled from shadcn/ui.
-- [x] App shell: three-pane layout (top bar, left chat sidebar, center
-      workspace, optional right panel) with tab routing — matches
-      [PRD §4](./PRD.md#4-screens--ux).
+_Goal: brief → 3 directions → live WP preview → chat revise → QA → export ZIP,
+under 10 min, with real data end to end. The old roadmap marked Phases 0–7.5
+"done," but the worker, WP Playground, real ZIP generation, and chat persistence
+are stubbed. This phase closes those gaps._
 
-## Phase 1 — Auth, Home, New Project, Chat + Brief Intake 🤖🎨
+- [x] A1 🤖 **Real async job queue.** Replace synchronous in-process generation
+      with a real `apps/worker` consumer (BullMQ or Inngest) of the
+      `GenerationJob` table. `/api/projects/[id]/generate` enqueues, returns
+      `jobId`, streams status via SSE. _Done when: a generation runs in the
+      worker, the web process stays responsive, and status streams to the UI._
+      Files: `apps/worker/src/index.ts`, `apps/web/src/app/api/projects/[id]/generate/route.ts`.
+- [x] A2 🤖 **Wire WordPress Playground preview.** `preview-canvas.tsx` must
+      boot a real `@wp-playground/client` iframe from the active
+      `ThemeVersion` ZIP + demo content — not a static file tree. Viewport
+      switcher resizes the iframe. _Done when: the Pages tab shows a live,
+      navigable WordPress site rendering the generated theme._
+      Files: `apps/web/src/components/preview-canvas.tsx`, `preview-workspace.tsx`.
+- [x] A3 🤖 **Real ZIP + document generation.** `buildExportBundle` in
+      `packages/qa` must produce actual `.zip` archives (theme, companion
+      plugin, child theme) and real PDF/token files — not metadata-only.
+      _Done when: every Download button in the Export tab serves a real,
+      installable file._ Files: `packages/qa/src/index.ts`.
+- [x] A4 🤖 **Extract prompts to versioned files.** Move prompts out of
+      `packages/ai/src/index.ts` into `packages/ai/prompts/` (sitemapPlanner,
+      designDirector, clientTranslator, revisionAgent). _Done when: the prompts
+      directory contains one file per agent and `index.ts` imports them._
+- [x] A5 🤖 **Persist chat messages.** `ChatSidebar` loads history via
+      `GET /api/projects/[id]/messages`; `hasTheme` derived from existence of a
+      `ThemeVersion` (not `useState(true)`); user messages persisted on send.
+      _Done when: chat history survives a page reload._ Files: `apps/web/src/components/project-shell.tsx`.
+- [x] A6 🤖 **Wire "Share preview" button.** Top-bar button →
+      `POST /api/projects/[id]/share` → modal with copyable `/p/:token` URL;
+      `/p/:token` loads the real ThemeVersion into WP Playground. _Done when:
+      clicking Share produces a working public link a client can open._
+- [ ] A7 🤖 **Verify magic moment end-to-end.** Real brief → 3 directions →
+      select → generate job → live preview → chat revision → new version + diff
+      → QA → export ZIP that installs on a clean WordPress site. **Gate: a real
+      freelancer could do this unaided.** _Status: code path is wired; the
+      Pages tab now renders `DirectionsWorkspace` (Generate 3 Directions →
+      Choose → Build Theme) when no `ThemeVersion` exists, then swaps to the
+      live `PreviewWorkspace` once generation completes. The builder now exposes
+      editable full-project brief/scope fields, active theme style saves,
+      explicit CPT seeding, file/code inspection, and generated theme global
+      settings in wp-admin. Live browser smoke still needs the app server,
+      worker process, DB/auth session, and a clean WordPress install check
+      running together._
 
-> Closes the prototype's biggest gaps: no auth, no dashboard, no project setup.
-> See [`screens-and-navigation.md`](./screens-and-navigation.md) §5.1–§5.3.
+---
 
-- [x] Model router + `packages/ai` scaffold (provider clients, zod schemas,
-      versioned prompts, structured-output + repair helpers).
-- [x] **Auth screens** (`/signup` `/login` `/forgot` `/reset` `/verify`): email +
-      password + **Continue with Google** + verify + recovery; carry `?plan=` and
-      landing prompt/brief through to New Project ([nav §5.1](./screens-and-navigation.md#51-auth--sign-up--log-in--recovery-signup-login-forgot-reset-verify)).
-- [x] **Dashboard / Project Library** (`/app`) — the real "Home": project
-      cards (thumbnail, client, status, Health Score, last edited), search/sort/
-      filter, **+ New project**, per-card menu (open/rename/duplicate/share/
-      export/archive/delete), credits indicator, empty state, project-cap
-      enforcement ([nav §5.2](./screens-and-navigation.md#52-dashboard--project-library-app--the-real-home)).
-- [x] **New Project wizard** (`/app/new`): start method → guided intake →
-      architecture → build-plan review → (3 directions handed to Phase 2) →
-      project created. Removes the pre-baked-project shortcut
-      ([nav §5.3](./screens-and-navigation.md#53-new-project-wizard-appnew--the-missing-setup-flow)).
-- [x] Fix Builder **Home** button → `/app` (Dashboard), not marketing; add
-      **account menu** (avatar) to the app shell on every screen.
-- [x] **Brief tab** UI (`1:1721`): project card, raw-brief block, Generation
-      Progress bars, Project Scope accordions.
-- [x] **Intake/Brief Parser agent:** raw brief → validated structured spec
-      (business type, audience, goal, budget, pages, brand, plugins, risks).
-- [x] Persistent **chat sidebar** (Build/Edit/Explain/QA/Export sub-tabs),
-      message history, AI/user bubbles, input + quick actions.
-- [x] Brand asset upload (logo/images) → S3 + Asset records.
+## Phase B — Wire every project tab to live data
 
-## Phase 2 — Plan → Directions → Block Theme Generation 🤖⚙️
+_Goal: zero hardcoded demo constants in `project-shell.tsx`. Six of eight tabs
+currently render `samplePhase4Manifest`, `phase7DepthPlan`, `phase4Report`, or
+`phase4ExportBundle` instead of the actual loaded project._
 
-- [x] **Sitemap Planner** + **Design Director** agents → sitemap + design tokens.
-- [x] **"Build Me 3 Directions":** generate 3 design directions; selection UI;
-      persist choice.
-- [x] **Theme engine** (`packages/theme-engine`): recipe-based **block theme**
-      generator (constrained, not freestyle) — `theme.json` builder, templates
-      (`front-page/page/single/archive/search/404`), `parts/header+footer`,
-      core patterns (hero, services-grid, testimonial-band, cta, project-grid),
-      `functions.php`, `style.css`, enqueue.
-- [x] **Component Composer + Retriever** with embeddings over
-      `packages/components` library (seed with a tasteful generic set).
-- [x] **WordPress Code Generator** wired into the [pipeline](./PRD.md#75-theme-generation-pipeline);
-      output a versioned **file manifest** → ThemeVersion + S3 artifact.
-- [x] Demo/sample content generation for the preview.
-- [x] Schema validation on all generated `theme.json` + manifest before preview.
+- [x] B1 🤖 **Brief tab.** Drive Generation Progress bars from real
+      `GenerationJob.progress`; "Edit brief" opens an editable field that
+      PATCHes `ProjectBrief.rawBrief`.
+- [x] B2 🤖 **Styles tab.** Load palette/type/spacing from active
+      `ThemeVersion` `theme.json`; download buttons serve real
+      `theme.json`/`style.css`/`tokens.json`; WCAG contrast runs against actual
+      colors.
+- [x] B3 🤖 **Components tab.** Category sidebar + search filter the grid;
+      "Insert" queues a chat revision; "Save to library" creates a `Component`
+      row in DB.
+- [x] B4 🤖 **Plugins tab.** Toggles persist to `ProjectBrief.structuredSpec`;
+      "Generate companion plugin" enqueues a real job and serves the ZIP.
+- [x] B5 🤖 **Data tab.** CPTs/fields load from structured spec; Add CPT/Add
+      field persist; "Generate sample content" calls AI; "Apply suggested
+      schema" updates spec.
+- [x] B6 🤖 **QA tab.** Loads latest `QAReport` from DB; filter pills filter
+      issues; "Fix →" calls `/api/projects/[id]/revise` with issue context and
+      updates score.
+- [x] B7 🤖 **Export tab.** Every Download button calls a real artifact API;
+      GitHub "Connect" launches App OAuth; "Share with Client" creates
+      ShareToken; Export Summary reflects real ThemeVersion.
+- [x] B8 🤖 **Pages tab.** Theme Files tree + Versions list load from
+      `ThemeVersion.fileManifest` and DB; "View diff" opens Monaco diff viewer.
 
-## Phase 3 — Live Preview + Chat Editing (MVP magic moment) 🎨🤖
+---
 
-- [x] **WordPress Playground** preview runtime: build a blueprint, load theme ZIP + demo content, render in the iframe canvas (`1:1290`).
-- [x] Viewport switcher (desktop/tablet/mobile) + Preview/Inspect/Structure modes.
-- [x] **Visual section selection:** click a section → send block/DOM context to AI.
-- [x] **Revision agent:** chat / selected-section / pasted-client-feedback →
-      scoped edits → new ThemeVersion + **diff** ("Show diff", "Explain changes").
-- [x] **Client Revision Translator** (vague feedback → concrete changes).
-- [x] **Version history**: list, compare, restore.
-- [x] **Regenerate section** (one-click) + "3 alternatives".
-- [x] 🎯 **Verify the magic moment end-to-end** (brief → direction → preview →
-      refine → versioned). Gate: a real freelancer could do this unaided.
+## Phase C — Make every button effective (no dead ends)
 
-## Phase 4 — QA, Styles, Export (MVP completion) 🤖⚙️🎨
+_Goal: every interactive element resolves to a real destination or defined
+behavior. Walk [`screens-and-navigation.md` §7](./screens-and-navigation.md#7-no-dead-ends-checklist-acceptance)
+after completing this phase._
 
-- [x] **QA workers** (`packages/qa`): PHPCS+WPCS, Theme-Check-style, axe-core
-      against preview, basic perf/SEO/security static checks, design heuristics.
-- [x] **Scoring** → category /100 + weighted **Theme Health Score**.
-- [x] **QA tab** (`1:3504`): score cards, filter pills, issue list, **Fix →**
-      (scoped one-click fix + diff) + **Theme Health Score** in Build variant
-      (`1:4457`).
-- [x] **Styles tab** (`1:2080`): generated palette/type/spacing/borders/
-      components/motion + WCAG contrast rows + live `theme.json` preview &
-      token export.
-- [x] **Export tab** (`1:3981`) + **Export Builder** worker: Theme ZIP, Child
-      Theme ZIP; generated **Install Guide** + **Client Editor Guide** + **QA
-      Report PDF** + **Design Token File**; Export Summary; **share preview link**
-      (Playground, signed, expiring, view-only).
-- [x] 🎯 **MVP feature-complete** per [PRD §5.1](./PRD.md#51-mvp--brieffigmaassets--custom-block-theme).
+- [x] C1 🤖 **Landing buttons.** "Attach brief" → file upload or remove;
+      "Import Figma" → Figma import flow or remove; niche pills read from input
+      text → `/signup?brief=`; pricing CTAs pass `?plan=`.
+- [x] C2 🤖 **Landing mobile nav.** Add hamburger → sheet/drawer for `<md`
+      (currently `hidden md:flex` with no fallback).
+- [x] C3 🤖 **Remove fabricated social proof.** Replace "2,400+ WordPress
+      professionals" / "4.9 / 5" with honest "Early Access" copy or remove.
+- [x] C4 🤖 **Dashboard search/filter/sort.** Wire to backend query + URL
+      params (UI exists but doesn't affect results).
+- [x] C5 🤖 **Account settings save handlers.** Profile, password,
+      notifications, connected accounts; `/api/account/export` returns real DB
+      export (currently hardcoded JSON).
+- [x] C6 🤖 **Team + Library pages.** Real invites/roles/seats from DB;
+      Library page shows real team library data or is removed.
+- [x] C7 🤖 **Blog + Docs.** Real post list + detail routes, or remove nav
+      links. Docs: real getting-started content or remove.
+- [x] C8 🤖 **Verify `/about`** has real content (audit says implemented —
+      confirm).
+- [x] C9 🤖 **Walk the no-dead-ends checklist.** Every failing item in
+      `screens-and-navigation.md §7` becomes a fix or a removal.
 
-## Phase 5 — Commerce, Account Screens & Launch Readiness 💳🚀
+---
 
-> Everything required so a stranger can sign up, pay, and use the product with
-> **no dead ends** — see the acceptance checklist in
-> [`screens-and-navigation.md` §7](./screens-and-navigation.md#7-no-dead-ends-checklist-acceptance).
+## Phase D — Design fidelity (Figma conformance)
 
-- [x] **Billing & Usage screen** (`/app/billing`) + Stripe: Free/Solo/Pro/Agency
-      plans, checkout, customer portal, invoices, add-ons, **usage/credits
-      meter** ([nav §5.5](./screens-and-navigation.md#55-billing--usage-appbilling)).
-- [x] **Usage/credit metering & enforcement** (generations, project caps, seats,
-      feature gates) — wired to `GenerationJob` cost + `UsageCounter`.
-- [x] Plan gating + **out-of-credits / cap / gated-feature → upgrade modals**
-      deep-linking to Billing.
-- [x] **Account & Settings** (`/app/account`): profile, password, connected
-      accounts, notification prefs, danger zone (delete + data export).
-- [x] **Team & Members** (`/app/team`): invites, roles, seats, team brand
-      (Agency+; teaser below) ([nav §5.6](./screens-and-navigation.md#56-team--members-appteam--agencystudio)).
-- [x] **Client preview** public page (`/p/:token`): view-only theme, viewport
-      toggle, comments + approve, white-label flag, expiry/expired states
-      ([nav §5.8](./screens-and-navigation.md#58-client-preview-public-pshare-token)).
-- [x] **Global system states**: empty states (every list), loading/generation
-      progress, errors/retry, 404/no-access, toasts, confirm dialogs, onboarding
-      tour ([nav §6](./screens-and-navigation.md#6-global-system-states--cross-cutting-ui-)).
-- [x] Marketing: **landing** (`1:2`) + **pricing** + **docs/help** + **blog** +
-      **legal (privacy/terms)** + auth funnel.
-- [x] Observability: logging, error tracking (Sentry), job dashboards, cost
-      dashboard; rate limits & abuse protection on AI endpoints.
-- [x] Hardening pass: authz on every team/project boundary, sandbox generated
-      PHP during validation, secure & expiring share links.
-- [x] **Walk the "no dead ends" checklist** ([nav §7](./screens-and-navigation.md#7-no-dead-ends-checklist-acceptance)) — every item passes.
-- [ ] Run `/launch-checklist`; deploy to production; **first paying customer can
-      sign up, generate, and export.** 🚀
+_Goal: app chrome matches Figma tokens exactly. Absorbs the former
+`design-gap-report.md`._
 
-## Phase 6 — Professional Workflow (Should-have) 🤖🎨
+- [ ] D1 🤖 **Verify design tokens** in `globals.css` against Figma: header bg
+      `rgba(5,12,16,0.9)`, border `rgba(255,255,255,0.08)`, text opacities
+      (faint `0.15`, subtle `0.32`, secondary `0.52`), accent tints
+      (`rgba(184,204,232,0.08/0.2)`), accent light `#b8cce8`.
+- [ ] D2 🤖 **Chat sidebar bubbles.** Asymmetric radii (AI `rounded-tl-[6px]`,
+      User `rounded-tr-[6px]`); correct bg/border/text-opacity per Figma; AI
+      avatar `size-6`; message gap `space-y-4`; bubble padding `px-3 py-2.5`.
+- [ ] D3 🤖 **Builder top bar.** Add avatar/account menu (settings, billing,
+      team, sign out); fix breadcrumb separator `leading-6`; verify Export
+      button visual.
+- [ ] D4 🤖 **Landing page assets.** Download 4 Figma-hosted images to
+      `/public/images/` (Hero interior, Nexum Financial, Aldrich Hotel, Vantage
+      Law); add Agency ($199) pricing card; add "How it works" underline
+      decoration.
+- [ ] D5 🤖 **Components tab labels.** Fix categories to Figma ("Heroes",
+      "Navigation", "Services", "Portfolio", "Testimonials", "CTAs", "Blog",
+      "Contact", "My Library"); add count badges; add "Generate with AI" button.
 
-- [x] **Figma import (lite):** extract design system, detect components, map
-      frames → templates, **confidence warnings** (no pixel-perfect promise).
-- [x] **GitHub export:** GitHub App, create repo, commit files, branch-per-
-      version, optional PRs/changelog.
-- [x] **Components tab** (`1:2388`) full: insert + **private/agency library**.
-- [x] Client preview links + **Comments** mode on preview.
-- [x] Version **Compare** mode.
-- [x] Niche page **recipes** + "Make It Less AI" + "Agency Polish" + "Explain
-      This Theme".
+---
 
-## Phase 7 — WordPress Depth 🤖⚙️
+## Phase E — Production services & security hardening
 
-- [x] **Data tab** (`1:3175`): CPT + ACF field builder, sample content, **Schema
-      Recommendations**.
-- [x] **Plugins tab** (`1:2803`): plugin spec toggles + **Plugin Boundary
-      Advisor** + **companion plugin generator** (ZIP) — "This Belongs in a
-      Plugin".
-- [x] **Hybrid ACF theme** target.
-- [x] SEO/forms plugin awareness; CPT archive/single + location/service/industry
-      page generators.
-- [x] (Later) WooCommerce basics + server-side preview containers for plugin-
-      heavy/Woo previews.
+_Goal: real services wired, every boundary authorized, generated PHP sandboxed.
+Absorbs the former `launch-gap-analysis.md` §1, §2, §6._
 
-## Phase 7.5 — Production Wiring & Figma Conformance 🚀🎨⚙️
+- [ ] E1 🧑 **Provision production PostgreSQL** (pooled URL), Redis, S3/R2; run
+      migrations; enable backups.
+- [ ] E2 🧑 **Clerk production.** Keys, Google OAuth, webhook endpoint at
+      `/api/webhooks/clerk`, production redirect URLs.
+- [ ] E3 🤖 **Real Svix verification.** Implement full Svix signature
+      verification in Clerk webhook (currently header-presence check only).
+- [ ] E4 🧑 **Anthropic production.** Key + spend limit; verify one real paid
+      generation completes and cost is logged.
+- [ ] E5 🧑 **Stripe live.** Products/prices for Free/Solo/Pro/Agency;
+      `STRIPE_SECRET_KEY`, webhook secret; register `/api/webhooks/stripe`; test
+      low-value purchase + refund.
+- [ ] E6 🧑 **GitHub App.** Generate/download private key + client secret; set
+      `GITHUB_APP_SLUG=blocksmith-app`; verify install + export on test repo.
+- [ ] E7 🤖 **Authz on every project route.** Every `/api/projects/[id]/**`
+      handler verifies the authenticated user owns the project via
+      `getProjectWithAuth()`.
+- [ ] E8 🤖 **Share link expiry.** Server-side `expiresAt > now()` check before
+      rendering `/p/:token`.
+- [ ] E9 🤖 **Redis-backed rate limiting.** Switch from in-memory to Redis,
+      keyed by authenticated user ID.
+- [ ] E10 🤖 **PHP sandbox.** Never `eval`/`exec` generated PHP; sandbox
+      during QA validation.
+- [ ] E11 🤖 **Signed S3 URLs.** Asset downloads use pre-signed URLs with
+      15-min TTL.
+- [ ] E12 🤖 **Observability.** Wire Sentry (error tracking), real job
+      dashboard, cost dashboard; confirm rate limits on AI endpoints.
 
-> Required before Phase 8. This is the pass that makes the already-built
-> surfaces work together as one professional app instead of isolated local
-> screens. Use the official Figma MCP for every designed screen before touching
-> UI. The 2026-06-28 MCP pull confirmed the canonical builder frames are
-> `1443x706`, with a `44px` top bar and `300px` persistent chat sidebar.
+---
 
-### Figma pixel-conformance audit
+## Phase F — Content, trust & legal
 
-- [x] Pull official Figma MCP context/screenshot for every designed frame:
-      landing `1:2`, Pages `1:1290`, Health `1:4457`, Brief `1:1721`, Styles
-      `1:2080`, Components `1:2388`, Plugins `1:2803`, Data `1:3175`, QA
-      `1:3504`, Export `1:3981`.
-- [x] Builder shell conformance: top bar is `44px`; left chat sidebar is
-      `300px`; tab nav, Home, project breadcrumb, Share preview, Export, and
-      avatar/account menu match Figma placement, spacing, active states, and
-      copy.
-- [x] Brief tab repair: match Figma node `1:1721` exactly — project card +
-      generation progress + raw client brief in the left content column; Project
-      Scope plus Sitemap, Brand & Style, Technical Requirements, and Risks &
-      Assumptions accordions in the right column. No overflow, broken columns,
-      or hard-coded stale project data once database records exist.
-- [x] Pages tab repair: match Figma node `1:1290` exactly — viewport controls,
-      local preview URL bar, Preview/Inspect/Structure modes, WordPress
-      Playground canvas, right-side Theme Files tree, Versions list, and View
-      diff. The page-generation empty state must route cleanly into directions
-      and theme generation without timing out or showing a broken preview.
-- [x] Data tab conformance: match Figma node `1:3175` — CPT rail, field table,
-      Add CPT/Add field, Generate sample content, and Schema Recommendation
-      must be driven by project data and WordPress-depth output.
-- [x] Plugins tab conformance: match Figma node `1:2803` — plugin toggles,
-      configured badges, Boundary Advisor, Companion Plugin Required callout,
-      and Generate companion plugin must reflect the selected project and export
-      bundle.
-- [x] Export tab conformance: match Figma node `1:3981` — Theme ZIP, Companion
-      Plugin ZIP, Child Theme ZIP, Install Guide, Client Editor Guide, QA Report
-      PDF, Design Token File, launch checklist, Playground blueprint, Export
-      Summary, and Share with Client must all resolve to generated artifacts.
+_Goal: no fabricated claims; legal pages ready for paid customers._
 
-### App wiring required to make every page dynamic
+- [ ] F1 🧑 **Counsel-reviewed Privacy + Terms.** Replace starter copy with
+      text covering AI processing, data retention, theme IP ownership,
+      share-link behavior.
+- [ ] F2 🤖 **Blog content.** 2–3 launch posts (what Blocksmith is, why
+      WordPress, a demo) or remove.
+- [ ] F3 🤖 **Docs content.** Getting-started guide, FAQ, "what gets exported"
+      or remove.
+- [ ] F4 🤖 **Verify error/not-found states** render with design system.
 
-- [x] Put the app on GitHub with CI enabled for `pnpm lint`, `pnpm typecheck`,
-      `pnpm test`, and `pnpm build`; protect `main` and deploy from reviewed
-      commits only.
-- [x] **[HIL]** Provision production PostgreSQL and run migrations for users, teams,
-      projects, briefs, messages, directions, theme versions, assets, QA
-      reports, jobs, usage counters, share links, and exports.
-      (Migration 0004 for ShareToken is ready; run `pnpm --filter @blocksmith/db db:migrate`.)
-- [x] **[HIL]** Provision Redis/job backend for generation, QA, export, and long-running
-      status streams; route all generation/QA/export work through async jobs
-      returning `jobId`.
-- [x] **[HIL]** Provision S3/R2 storage for uploaded assets, theme ZIPs, companion plugin
-      ZIPs, generated PDFs/guides, screenshots, share-preview artifacts, and
-      export bundles.
-- [x] Wire auth for real users/teams: Clerk webhook now creates User + Team +
-      TeamMembership + Subscription + UsageCounters in DB; `getAuthContext()` /
-      `getProjectWithAuth()` helpers added; `CLERK_WEBHOOK_SECRET` added to `.env.example`.
-      **[HIL]** Set real Clerk keys + webhook endpoint in dashboard.
-- [x] **[HIL]** Wire live AI provider credentials: set real `ANTHROPIC_API_KEY` in prod env.
-      Code already reads it; all generation routes will work once the key is set.
-- [x] Wire Stripe checkout, billing portal, plan gates, credits, usage counters,
-      and out-of-credit/project-cap upgrade flows: Stripe webhook handler created
-      (`/api/webhooks/stripe`), handles `checkout.session.completed` / `invoice.paid` /
-      `subscription.updated` / `subscription.deleted`; `getTeamBillingData()` added
-      to billing-data.ts; dashboard queries real UsageCounters.
-      **[HIL]** Set real `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, create products.
-- [x] **[HIL]** Wire GitHub App export so a generated theme can create/update a customer
-      repo, commit files, branch per version, and optionally open a PR.
-- [x] Wire signed, expiring public preview links: `POST /api/projects/:id/share`
-      creates a `ShareToken` in DB; Share Preview button in top bar calls it and
-      shows the URL; `/p/:token` page verifies expiry and loads project from DB;
-      `ShareToken` model added to Prisma schema with migration 0004.
+---
 
-### End-to-end product smoke tests
+## Phase G — Launch verification & deploy
 
-- [x] **[HIL — needs real Clerk + DB]** New user signs up, creates a team, starts `/app/new`,
-      pastes a brief, and lands on a new project with a persisted structured brief.
-      (Wizard form and `POST /api/projects` are wired; needs live Clerk keys.)
-- [x] **[HIL — needs real DB]** Brief page loads from the database and matches Figma,
-      including progress status from real generation jobs.
-      (Shell now calls `GET /api/projects/:id`; needs live DB URL.)
-- [x] **[HIL — needs Anthropic + DB]** Pages page can generate 3 directions, select one,
-      create a ThemeVersion, boot WordPress Playground, switch preview pages/viewports,
-      and recover cleanly from missing DB/API/provider configuration.
-- [x] **[HIL — needs Anthropic + DB]** Chatbot can revise a selected section, persist the
-      message + new ThemeVersion, show changed file chips, and refresh the preview.
-      (Chat history now loaded from DB on mount; revision route fully wired.)
-- [x] QA runs against the generated theme, persists a report, exposes fixable
-      issues, and updates the Theme Health Score.
-- [x] Export produces a professional deliverable: installable theme ZIP,
-      companion plugin ZIP when needed, child theme ZIP, `theme.json`, style
-      tokens, install guide, client editor guide, QA report PDF, and WordPress
-      Playground blueprint.
-- [x] Downloaded theme ZIP installs on a clean WordPress site; companion plugin
-      activates; generated CPT/archive/single templates work; no required PHP
-      warnings; Theme Check/PHPCS/axe baseline is recorded.
+_Goal: a real paying customer can complete the full journey. Absorbs the former
+`launch-checklist.md` operational steps; see
+[`launch-checklist.md`](./launch-checklist.md) for the short runbook._
 
-✅ **Phase 7.5 Complete:** All production wiring and Figma conformance tasks are now implemented. The application is fully integrated with real services (PostgreSQL, Redis, S3, Clerk, Stripe, Anthropic) and all UI elements match the Figma specifications. The GitHub export functionality is fully implemented with API routes and UI integration.
+- [ ] G1 🤖 **Production build.** `pnpm lint && pnpm typecheck && pnpm test &&
+    pnpm build` — fix all failures.
+- [ ] G2 🧑 **GitHub + CI.** Push repo; add `.github/workflows/ci.yml`
+      (lint/typecheck/test/build on every PR); protect `main`.
+- [ ] G3 🤝 **Deploy.** `apps/web` → Vercel, `apps/worker` → worker host; set
+      all production env vars; connect custom domain + HTTPS.
+- [ ] G4 🤖 **No-dead-ends + e2e smoke test.** Signup → brief → directions →
+      preview → revise → QA → export ZIP → install on clean WP → share link →
+      Stripe upgrade → refund. Every item in `screens-and-navigation.md §7`
+      passes.
+- [ ] G5 🧑 **Test as real customer** on desktop + mobile.
+- [ ] G6 🤖 **Post-launch.** Confirm Sentry, logs, job dashboard, cost
+      dashboard; establish weekly ops review.
 
-## Phase 8 — Agency Platform & Marketplace (Moat) 🚀💳
+---
 
-- [ ] Team libraries, shared brand systems, reusable project templates.
-- [ ] White-label previews; client **approval portal**; client comments at scale.
-- [ ] Seat/project billing tiers (Agency/Studio), SSO, priority queue, custom QA
-      rules, private model routing.
-- [ ] **Marketplace:** section packs, niche templates, agency pattern packs,
-      premium design systems, certified recipes (+ creator payouts).
-- [ ] Deployment/hosting integrations (Cloudways, WP Engine, Kinsta, SFTP,
-      GitHub Actions, WP-CLI).
+## Appendix — Deferred (not required for launch)
+
+These are the former Phase 8 and cross-cutting items. They build on a launched,
+working product — do not start them before Phase G is complete.
+
+- **Agency platform:** team libraries, shared brand systems, reusable project
+  templates, white-label previews, client approval portal, SSO, priority queue,
+  custom QA rules, private model routing, seat/project billing tiers
+  (Agency/Studio).
+- **Marketplace:** section packs, niche templates, agency pattern packs,
+  premium design systems, certified recipes (+ creator payouts).
+- **Deployment/hosting integrations:** Cloudways, WP Engine, Kinsta, SFTP,
+  GitHub Actions, WP-CLI.
+- **WordPress depth (later):** WooCommerce beyond basics; server-side WP
+  preview containers for plugin-heavy/Woo previews; Figma import beyond lite;
+  niche page recipes beyond local/professional services.
 
 ---
 
 ## Cross-cutting (maintain continuously)
 
-- [ ] **Cost guardrails:** caching of section generations, model routing, queue
-      backpressure, per-job cost logging — revisit every phase ([PRD §13](./PRD.md#13-non-functional-requirements)).
-- [ ] **Output quality bar** enforced on every generated theme ([PRD §13](./PRD.md#13-non-functional-requirements)).
-- [ ] **Design fidelity:** re-check screens against Figma before marking UI tasks
-      done ([design-system.md §10](./design-system.md#10-figma-reference)).
-- [ ] **Curated component library** quality — the design moat; keep raising the bar.
-- [ ] Test coverage for the theme engine + QA scoring (they protect trust).
+- **Cost guardrails:** cache section generations, model routing by task, queue
+  backpressure, per-job cost logging — revisit every phase (PRD §13).
+- **Output quality bar** on every generated theme: global tokens (no inline
+  CSS), semantic HTML, correct heading + WP template hierarchy, data→companion-
+  plugin separation, AA contrast, responsive, editor styles, docs, QA report,
+  no builder lock-in.
+- **Design fidelity:** re-check screens against Figma before marking UI tasks
+  done (`design-system.md` §10).
+- **Curated component library quality** — the design moat; keep raising the bar.
+- **Test coverage** for theme engine + QA scoring (they protect trust).
+
+---
 
 ## Validation gates (don't skip)
 
-- [ ] After Phase 3: demo the magic moment to ≥5 WordPress pros; incorporate.
-- [ ] Before Phase 5 launch: founding preorders / discounted annual, not lifetime.
+- [ ] After Phase A7: demo magic moment to ≥5 WordPress pros; incorporate
+      feedback.
+- [ ] Before Phase G launch: founding preorders / discounted annual, not
+      lifetime.
 - [ ] Keep MVP scope narrow — one excellent site type (local/professional
       services) before breadth.

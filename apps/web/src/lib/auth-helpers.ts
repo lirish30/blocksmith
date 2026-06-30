@@ -50,6 +50,10 @@ export async function getProjectWithAuth(projectId: string) {
         where: { status: { in: ["queued", "running"] } },
         orderBy: { createdAt: "desc" },
         take: 5
+      },
+      qaReports: {
+        orderBy: { createdAt: "desc" },
+        take: 1
       }
     }
   });

@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   AlertTriangle,
   ChevronLeft,
-  ChevronRight,
   CheckCircle2,
   Database,
   Download,
@@ -30,20 +29,16 @@ import {
   WandSparkles
 } from "lucide-react";
 import { Badge, Button, Card, Input, Progress } from "@blocksmith/ui";
-import {
-  buildWordPressDepthPlan,
-  buildGitHubExportPlan,
-  parseBriefToProjectSpec
-} from "@blocksmith/ai";
 import { curatedComponents } from "@blocksmith/components";
 import {
   buildExportBundle,
-  createThemeHealthReport,
   type QaCategory,
   type QaIssue
 } from "@blocksmith/qa";
 import { PreviewWorkspace } from "@/components/preview-workspace";
+import { DirectionsWorkspace } from "@/components/directions-workspace";
 import { buildCompanionPlugin } from "@blocksmith/theme-engine";
+import { buildProjectLiveData } from "@/lib/project-live-data";
 
 const tabs = [
   "brief",
@@ -69,6 +64,7 @@ const tabIcons = {
 
 const chatModes = ["Build", "Edit", "Explain", "QA", "Export"] as const;
 type ChatMode = (typeof chatModes)[number];
+type ProjectLiveData = ReturnType<typeof buildProjectLiveData>;
 
 const componentPreviewImages = [
   "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=600&q=80",
@@ -81,144 +77,6 @@ const componentPreviewImages = [
   "https://images.unsplash.com/photo-1593696140826-c58b021acf8b?auto=format&fit=crop&w=600&q=80",
   "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80"
 ];
-
-const samplePhase4Manifest = {
-  themeSlug: "meridian-studio",
-  themeName: "Meridian Studio v3",
-  themeVersion: "v3 — Jun 27, 2026",
-  generatedAt: new Date("2026-06-27T22:00:00.000Z"),
-  files: [
-    {
-      path: "theme.json",
-      encoding: "utf8" as const,
-      content: JSON.stringify(
-        {
-          version: 3,
-          settings: {
-            color: {
-              palette: [
-                { slug: "primary", color: "#1a1612", name: "Primary" },
-                { slug: "secondary", color: "#f6f0ea", name: "Secondary" },
-                { slug: "accent", color: "#c8b89a", name: "Accent" },
-                { slug: "surface", color: "#2a2018", name: "Surface" },
-                { slug: "text", color: "#1a1612", name: "Text Primary" },
-                { slug: "text-muted", color: "#6a5a48", name: "Text Muted" },
-                { slug: "border", color: "#e0d8cc", name: "Border" }
-              ]
-            },
-            typography: {
-              fontFamilies: [
-                {
-                  fontFamily: "Cormorant Garamond",
-                  slug: "display",
-                  name: "Display"
-                },
-                { fontFamily: "Inter", slug: "body", name: "Body" }
-              ],
-              fontSizes: [
-                { slug: "sm", size: "0.875rem" },
-                { slug: "base", size: "1rem" },
-                { slug: "xl", size: "clamp(1.25rem, 2.5vw, 1.5rem)" }
-              ]
-            },
-            spacing: {
-              spacingSizes: [
-                { slug: "sm", size: "0.75rem" },
-                { slug: "md", size: "1.5rem" },
-                { slug: "lg", size: "3rem" }
-              ]
-            }
-          }
-        },
-        null,
-        2
-      )
-    },
-    {
-      path: "style.css",
-      encoding: "utf8" as const,
-      content:
-        "/* Theme Name: Meridian Studio v3\\nText Domain: meridian-studio */\\n.wp-block-button{color:#fff}"
-    },
-    {
-      path: "templates/front-page.html",
-      encoding: "utf8" as const,
-      content:
-        '<!-- wp:template-part {"slug":"header"} /--><h1>Meridian Studio</h1>'
-    },
-    {
-      path: "templates/page-contact.html",
-      encoding: "utf8" as const,
-      content: "<h1>Contact</h1><h2>Book a consultation</h2>"
-    },
-    {
-      path: "patterns/project-grid.php",
-      encoding: "utf8" as const,
-      content:
-        "<?php echo '<section><img src=\"/project.jpg\"><h2>Featured Work</h2></section>'; ?>"
-    },
-    {
-      path: "patterns/services-grid.php",
-      encoding: "utf8" as const,
-      content: "<?php echo '<h2>Services</h2><h4>Workplace Strategy</h4>'; ?>"
-    },
-    {
-      path: "patterns/hero.php",
-      encoding: "utf8" as const,
-      content: '<section class="hero">Premium interiors</section>'
-    },
-    {
-      path: "assets/css/theme.css",
-      encoding: "utf8" as const,
-      content:
-        ".hero{background:#fff}.button{color:#fff}.card{position:absolute}"
-    },
-    {
-      path: "functions.php",
-      encoding: "utf8" as const,
-      content: "<?php echo esc_html( $title ); ?>"
-    }
-  ]
-};
-
-const phase4Report = createThemeHealthReport(samplePhase4Manifest);
-const phase4ExportBundle = buildExportBundle(
-  samplePhase4Manifest,
-  phase4Report,
-  {
-    expiresAt: new Date("2026-07-12T22:00:00.000Z"),
-    secret: "blocksmith-mvp-preview",
-    baseUrl: "https://blocksmith.ai"
-  }
-);
-
-const themeJsonPreview =
-  samplePhase4Manifest.files.find((file) => file.path === "theme.json")
-    ?.content ?? "{}";
-
-const phase6GitHubPlan = buildGitHubExportPlan({
-  owner: "meridian-agency",
-  repo: "meridian-studio-theme",
-  themeSlug: samplePhase4Manifest.themeSlug,
-  version: 4,
-  filePaths: samplePhase4Manifest.files.map((file) => file.path),
-  createPullRequest: true
-});
-
-const phase7ProjectSpec = parseBriefToProjectSpec(`
-  Meridian Interiors is an interior design studio for high-end homeowners.
-  Goal: book consultations. Budget is $12k. Needs Home, Services, Projects,
-  Locations, Industries, About, Contact, ACF Pro, Gravity Forms, and Rank Math.
-  Risk: no final photography yet.
-`);
-
-const phase7DepthPlan = buildWordPressDepthPlan(phase7ProjectSpec);
-const phase7CompanionPlugin = buildCompanionPlugin({
-  pluginSlug: "meridian-core",
-  pluginName: "Meridian Core",
-  textDomain: "meridian-core",
-  depthPlan: phase7DepthPlan
-});
 
 interface ChatMsg {
   role: "user" | "assistant";
@@ -311,6 +169,16 @@ function ChatSidebar({
 
     try {
       if (hasTheme && (activeMode === "Edit" || activeMode === "Build")) {
+        await fetch(`/api/projects/${projectId}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            role: "user",
+            mode: activeMode.toLowerCase(),
+            content: selectedSection ? `[${selectedSection}] ${text}` : text
+          })
+        });
+
         // Call revision agent
         const res = await fetch(`/api/projects/${projectId}/revise`, {
           method: "POST",
@@ -374,24 +242,10 @@ function ChatSidebar({
 
   return (
     <aside className="flex flex-col bg-[rgba(6,14,18,0.7)] border-r border-[rgba(255,255,255,0.07)]">
-      {/* Mode tabs */}
-      <div className="border-b border-[rgba(255,255,255,0.06)] px-3 pt-2.5 pb-2">
-        <div className="flex gap-1">
-          {chatModes.map((mode) => (
-            <button
-              key={mode}
-              className={`rounded-bs text-[12px] font-medium leading-4 transition-colors ${
-                activeMode === mode
-                  ? "border border-bs-accent-tint-border bg-bs-accent-tint-fill text-bs-accent-light px-[9px] py-[5px]"
-                  : "border border-transparent text-[rgba(255,255,255,0.32)] hover:bg-bs-surface-3 hover:text-bs-text-secondary px-2 py-1"
-              }`}
-              onClick={() => onModeChange(mode)}
-              type="button"
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
+      <div className="border-b border-[rgba(255,255,255,0.06)] px-3 py-2.5">
+        <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+          Theme assistant
+        </p>
       </div>
 
       {/* Messages */}
@@ -474,6 +328,20 @@ function ChatSidebar({
 
       {/* Quick actions + input */}
       <div className="border-t border-bs-border p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span className="text-[10px] text-bs-text-muted">Agent</span>
+          <select
+            className="h-6 rounded-bs border border-bs-border bg-bs-surface-1 px-2 text-[10px] text-bs-text-secondary outline-none"
+            value={activeMode}
+            onChange={(event) => onModeChange(event.target.value as ChatMode)}
+          >
+            {chatModes.map((mode) => (
+              <option key={mode} value={mode}>
+                {mode}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex items-center gap-2 rounded-bs-lg border border-bs-border bg-bs-surface-1 p-2">
           <Input
             value={input}
@@ -523,13 +391,22 @@ function PagesWorkspace({
   projectId,
   refreshKey,
   onSectionClick,
-  onSectionRegenerated
+  onSectionRegenerated,
+  hasTheme,
+  onThemeBuilt
 }: {
   projectId: string;
   refreshKey: number;
   onSectionClick?: (context: string) => void;
   onSectionRegenerated?: (summary: string) => void;
+  hasTheme: boolean;
+  onThemeBuilt?: () => void;
 }) {
+  if (!hasTheme) {
+    return (
+      <DirectionsWorkspace projectId={projectId} onThemeBuilt={onThemeBuilt} />
+    );
+  }
   return (
     <PreviewWorkspace
       projectId={projectId}
@@ -555,8 +432,26 @@ interface ProjectData {
     rawBrief: string;
     structuredSpec: Record<string, unknown>;
   } | null;
-  versions: Array<{ id: string; version: number; label: string | null }>;
-  generationJobs: Array<{ kind: string; status: string; progress: number }>;
+  versions: Array<{
+    id: string;
+    version: number;
+    label: string | null;
+    fileManifest?: unknown;
+    artifactUrl?: string | null;
+  }>;
+  generationJobs: Array<{
+    kind: string;
+    status: string;
+    phase?: string | null;
+    progress: number;
+  }>;
+  qaReports?: Array<{
+    id: string;
+    score: number;
+    categoryScores: unknown;
+    issues: unknown;
+    createdAt: string;
+  }>;
 }
 
 export function ProjectShell({
@@ -574,18 +469,21 @@ export function ProjectShell({
   const [projectData, setProjectData] = useState<ProjectData | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [sharingLoading, setSharingLoading] = useState(false);
+  const liveData = buildProjectLiveData(projectData);
+
+  const refreshProjectData = useCallback(async () => {
+    const res = await fetch(`/api/projects/${projectId}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { project?: ProjectData };
+    if (!data.project) return;
+    setProjectData(data.project);
+    setHasTheme(data.project.versions.length > 0);
+  }, [projectId]);
 
   // Load project data from DB
   useEffect(() => {
-    fetch(`/api/projects/${projectId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data?: { project?: ProjectData } | null) => {
-        if (!data?.project) return;
-        setProjectData(data.project);
-        setHasTheme(data.project.versions.length > 0);
-      })
-      .catch(() => null);
-  }, [projectId]);
+    void refreshProjectData().catch(() => null);
+  }, [refreshProjectData]);
 
   async function handleSharePreview() {
     setSharingLoading(true);
@@ -690,13 +588,32 @@ export function ProjectShell({
           >
             <Download size={11} /> Export
           </Link>
-          <button
-            className="flex size-7 items-center justify-center rounded-full border border-bs-border bg-bs-surface-3 hover:bg-bs-surface-4"
-            type="button"
-            aria-label="Account menu"
-          >
-            <UserCircle2 size={14} className="text-bs-text-secondary" />
-          </button>
+          <div className="group relative">
+            <button
+              className="flex size-7 items-center justify-center rounded-full border border-bs-border bg-bs-surface-3 hover:bg-bs-surface-4"
+              type="button"
+              aria-label="Account menu"
+            >
+              <UserCircle2 size={14} className="text-bs-text-secondary" />
+            </button>
+            <div className="invisible absolute right-0 top-8 z-10 grid w-36 gap-1 rounded-bs-lg border border-bs-border bg-bs-bg-header p-2 opacity-0 shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition group-hover:visible group-hover:opacity-100">
+              {[
+                { label: "Account", href: "/app/account" },
+                { label: "Billing", href: "/app/billing" },
+                { label: "Team", href: "/app/team" },
+                { label: "Help", href: "/docs" },
+                { label: "Log out", href: "/login" }
+              ].map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="rounded-bs px-2 py-1.5 text-sm hover:bg-bs-surface-3"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -712,7 +629,10 @@ export function ProjectShell({
           hasTheme={hasTheme}
           selectedSection={selectedSection}
           externalNotice={chatNotice}
-          onRevisionComplete={() => setPreviewRefreshKey((k) => k + 1)}
+          onRevisionComplete={() => {
+            setPreviewRefreshKey((k) => k + 1);
+            void refreshProjectData().catch(() => null);
+          }}
         />
 
         <main
@@ -729,12 +649,24 @@ export function ProjectShell({
         >
           {activeTab === "brief" ? (
             <div className="h-full overflow-auto p-4">
-              <BriefWorkspace project={projectData} />
+              <BriefWorkspace
+                project={projectData}
+                liveData={liveData}
+                onSaved={() => {
+                  void refreshProjectData().catch(() => null);
+                }}
+              />
             </div>
           ) : activeTab === "pages" ? (
             <PagesWorkspace
               projectId={projectId}
               refreshKey={previewRefreshKey}
+              hasTheme={hasTheme}
+              onThemeBuilt={() => {
+                setHasTheme(true);
+                setPreviewRefreshKey((k) => k + 1);
+                void refreshProjectData().catch(() => null);
+              }}
               onSectionClick={setSelectedSection}
               onSectionRegenerated={(summary) => {
                 setChatNotice(
@@ -745,17 +677,43 @@ export function ProjectShell({
               }}
             />
           ) : activeTab === "styles" ? (
-            <StylesWorkspace />
+            <StylesWorkspace
+              projectId={projectId}
+              projectData={projectData}
+              liveData={liveData}
+              onChanged={() => {
+                setPreviewRefreshKey((key) => key + 1);
+                void refreshProjectData().catch(() => null);
+              }}
+            />
           ) : activeTab === "components" ? (
-            <ComponentsWorkspace />
+            <ComponentsWorkspace projectId={projectId} />
           ) : activeTab === "plugins" ? (
-            <PluginsWorkspace />
+            <PluginsWorkspace
+              projectId={projectId}
+              projectData={projectData}
+              liveData={liveData}
+              onChanged={() => {
+                void refreshProjectData().catch(() => null);
+              }}
+            />
           ) : activeTab === "data" ? (
-            <DataWorkspace />
+            <DataWorkspace
+              projectId={projectId}
+              projectData={projectData}
+              liveData={liveData}
+              onChanged={() => {
+                void refreshProjectData().catch(() => null);
+              }}
+            />
           ) : activeTab === "qa" ? (
-            <QaWorkspace />
+            <QaWorkspace projectId={projectId} report={liveData.qaReport} />
           ) : activeTab === "export" ? (
-            <ExportWorkspace projectId={projectId} projectData={projectData} />
+            <ExportWorkspace
+              projectId={projectId}
+              projectData={projectData}
+              liveData={liveData}
+            />
           ) : (
             <PlaceholderWorkspace activeTab={activeTab} projectId={projectId} />
           )}
@@ -774,30 +732,15 @@ const ARCH_LABELS: Record<string, string> = {
   classic: "Classic"
 };
 
-function BriefWorkspace({ project }: { project: ProjectData | null }) {
-  const [editingBrief, setEditingBrief] = useState(false);
-  const [briefDraft, setBriefDraft] = useState("");
-  const [savingBrief, setSavingBrief] = useState(false);
-
-  function startEdit() {
-    setBriefDraft(project?.brief?.rawBrief ?? "");
-    setEditingBrief(true);
-  }
-
-  async function saveBrief(id: string) {
-    setSavingBrief(true);
-    try {
-      await fetch(`/api/projects/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawBrief: briefDraft })
-      });
-      setEditingBrief(false);
-    } finally {
-      setSavingBrief(false);
-    }
-  }
-
+function BriefWorkspace({
+  project,
+  liveData,
+  onSaved
+}: {
+  project: ProjectData | null;
+  liveData: ProjectLiveData;
+  onSaved: () => void;
+}) {
   if (!project) {
     return (
       <div className="mx-auto flex max-w-[960px] items-center justify-center py-16">
@@ -806,7 +749,25 @@ function BriefWorkspace({ project }: { project: ProjectData | null }) {
     );
   }
 
-  const spec = project.brief?.structuredSpec;
+  return (
+    <EditableBriefWorkspace
+      project={project}
+      liveData={liveData}
+      onSaved={onSaved}
+    />
+  );
+}
+
+function EditableBriefWorkspace({
+  project,
+  liveData,
+  onSaved
+}: {
+  project: ProjectData;
+  liveData: ProjectLiveData;
+  onSaved: () => void;
+}) {
+  const spec = project.brief?.structuredSpec ?? {};
   const audience =
     typeof spec?.["audience"] === "string" ? spec["audience"] : null;
   const goal = typeof spec?.["goal"] === "string" ? spec["goal"] : null;
@@ -822,6 +783,29 @@ function BriefWorkspace({ project }: { project: ProjectData | null }) {
   const risks = Array.isArray(spec?.["risks"])
     ? (spec["risks"] as string[]).join("; ")
     : null;
+  const brand =
+    typeof spec?.["brand"] === "object" && spec?.["brand"] !== null
+      ? (spec["brand"] as Record<string, unknown>)
+      : {};
+  const [form, setForm] = useState({
+    name: project.name,
+    clientName: project.clientName ?? "",
+    rawBrief: project.brief?.rawBrief ?? "",
+    businessType: businessType ?? "",
+    audience: audience ?? "",
+    goal: goal ?? "",
+    budget: budget ?? "",
+    pages: pages.join(", "),
+    plugins: plugins.join(", "),
+    risks: risks ?? "",
+    brandTone: typeof brand.tone === "string" ? brand.tone : "",
+    brandStyle: typeof brand.style === "string" ? brand.style : ""
+  });
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [imageUploadNotice, setImageUploadNotice] = useState<string | null>(
+    null
+  );
 
   const createdDate = new Date(project.createdAt).toLocaleDateString("en-US", {
     month: "short",
@@ -834,32 +818,77 @@ function BriefWorkspace({ project }: { project: ProjectData | null }) {
     year: "numeric"
   });
 
-  const runningJobs = project.generationJobs.filter(
-    (j) => j.status === "running" || j.status === "queued"
-  );
-  const briefProgress: Array<[string, number]> = [
-    ["Brief", project.brief ? 100 : 0],
-    [
-      "Directions",
-      runningJobs.some((j) => j.kind === "directions")
-        ? (runningJobs[0]?.progress ?? 50)
-        : 0
-    ],
-    ["Build", 0],
-    ["Review", 0],
-    ["Export", 0]
-  ];
+  async function saveProject() {
+    setSaving(true);
+    setSavedNotice(null);
+    const nextSpec = {
+      ...spec,
+      businessType: form.businessType,
+      audience: form.audience,
+      goal: form.goal,
+      budget: form.budget,
+      pages: splitList(form.pages),
+      plugins: splitList(form.plugins),
+      risks: splitList(form.risks),
+      brand: {
+        ...brand,
+        tone: form.brandTone,
+        style: form.brandStyle
+      },
+      rawBrief: form.rawBrief
+    };
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name,
+          clientName: form.clientName,
+          rawBrief: form.rawBrief,
+          structuredSpec: nextSpec
+        })
+      });
+      if (!res.ok) throw new Error("Save failed");
+      setSavedNotice("Saved project brief and scope.");
+      onSaved();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function uploadThemeImage(file: File | null) {
+    if (!file) return;
+    setImageUploadNotice("Uploading theme image...");
+    const body = new FormData();
+    body.set("file", file);
+    body.set("kind", "image");
+    try {
+      const res = await fetch(`/api/projects/${project.id}/assets`, {
+        method: "POST",
+        body
+      });
+      if (!res.ok) throw new Error("Image upload needs asset storage setup.");
+      setImageUploadNotice("Theme image uploaded.");
+    } catch (error) {
+      setImageUploadNotice(
+        error instanceof Error ? error.message : "Theme image upload failed."
+      );
+    }
+  }
+
+  const cptSummary = liveData.depthPlan.customPostTypes;
 
   return (
-    <div className="mx-auto grid max-w-[960px] gap-4 grid-cols-[320px_minmax(0,1fr)]">
+    <div className="mx-auto grid max-w-[1100px] gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
       <Card className="p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-base font-medium text-bs-text-primary">
-              {project.name}
+              Project information
             </h1>
             <p className="mt-1 text-xs text-bs-text-secondary">
-              {project.clientName ?? businessType ?? "—"}
+              Client, theme identity, and raw intake brief.
             </p>
           </div>
           <Badge>
@@ -882,164 +911,257 @@ function BriefWorkspace({ project }: { project: ProjectData | null }) {
             </div>
           ))}
         </dl>
-        <div className="mt-5">
-          <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
-            Generation Progress
-          </p>
-          <div className="mt-3 grid gap-2">
-            {briefProgress.map(([label, value]) => (
-              <div
-                key={label}
-                className="grid grid-cols-[44px_1fr_28px] items-center gap-2"
-              >
-                <div className="text-[9px] text-bs-text-muted">
-                  <span>{label}</span>
-                </div>
-                <Progress value={value} />
-                <span className="font-mono text-[9px] text-bs-text-muted">
-                  {value}%
-                </span>
-              </div>
-            ))}
-          </div>
+        <div className="mt-5 grid gap-3">
+          <BriefField
+            label="Project / theme name"
+            value={form.name}
+            onChange={(value) => setForm((prev) => ({ ...prev, name: value }))}
+          />
+          <BriefField
+            label="Client name"
+            value={form.clientName}
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, clientName: value }))
+            }
+          />
+          <BriefField
+            label="Business type"
+            value={form.businessType}
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, businessType: value }))
+            }
+          />
+          <label className="block rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3">
+            <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+              Theme image
+            </span>
+            <input
+              className="mt-2 block w-full text-xs text-bs-text-muted file:mr-3 file:rounded-bs file:border file:border-bs-border file:bg-bs-surface-2 file:px-2 file:py-1 file:text-xs file:text-bs-text-secondary"
+              type="file"
+              accept="image/*"
+              onChange={(event) => {
+                void uploadThemeImage(event.target.files?.[0] ?? null);
+              }}
+            />
+            {imageUploadNotice ? (
+              <span className="mt-2 block text-[10px] text-bs-text-muted">
+                {imageUploadNotice}
+              </span>
+            ) : null}
+          </label>
         </div>
         <div className="mt-5 rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3">
           <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
             Raw client brief
           </p>
-          {editingBrief ? (
-            <>
-              <textarea
-                className="mt-2 min-h-24 w-full rounded-bs border border-bs-accent/40 bg-bs-surface-2 p-2 text-xs leading-[18px] text-bs-text-body outline-none"
-                value={briefDraft}
-                onChange={(e) => setBriefDraft(e.target.value)}
-              />
-              <div className="mt-2 flex gap-2">
-                <button
-                  className="text-xs text-bs-accent disabled:opacity-50"
-                  type="button"
-                  disabled={savingBrief}
-                  onClick={() => {
-                    void saveBrief(project.id);
-                  }}
-                >
-                  {savingBrief ? "Saving…" : "Save"}
-                </button>
-                <button
-                  className="text-xs text-bs-text-muted"
-                  type="button"
-                  onClick={() => setEditingBrief(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <blockquote className="mt-3 text-xs leading-[18px] text-bs-text-body">
-                {project.brief?.rawBrief ?? "No brief yet."}
-              </blockquote>
-              <button
-                className="mt-3 text-xs text-bs-accent"
-                type="button"
-                onClick={startEdit}
-              >
-                Edit brief
-              </button>
-            </>
-          )}
+          <textarea
+            className="mt-2 min-h-36 w-full rounded-bs border border-bs-border bg-bs-surface-2 p-3 text-xs leading-[18px] text-bs-text-body outline-none focus:border-bs-accent/40"
+            value={form.rawBrief}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, rawBrief: event.target.value }))
+            }
+          />
         </div>
       </Card>
 
       <Card className="p-4">
-        <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
-          Project Scope
-        </p>
-        {spec ? (
-          <>
-            <p className="mt-3 text-xs leading-[18px] text-bs-text-secondary">
-              {project.brief?.rawBrief?.slice(0, 200) ?? ""}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+              Project Scope
             </p>
-            <div className="mt-4 grid gap-2">
-              <div className="grid gap-2 md:grid-cols-2">
-                {[
-                  ["Business Type", businessType ?? "—"],
-                  ["Target Audience", audience ?? "—"],
-                  ["Site Goal", goal ?? "—"],
-                  ["Budget Range", budget ?? "—"]
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="rounded-bs border border-bs-border bg-bs-surface-1 p-3"
-                  >
-                    <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
-                      {label}
-                    </p>
-                    <p className="mt-2 text-xs leading-[17px] text-bs-text-secondary">
-                      {value}
-                    </p>
-                  </div>
-                ))}
-              </div>
-              {pages.length > 0 && (
-                <details className="rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-bs-text-primary">
-                    Sitemap
-                    <ChevronRight size={12} />
-                  </summary>
-                  <p className="mt-3 text-xs leading-[17px] text-bs-text-secondary">
-                    {pages.join(", ")}
-                  </p>
-                </details>
-              )}
-              {plugins.length > 0 && (
-                <details className="rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-bs-text-primary">
-                    Technical Requirements
-                    <ChevronRight size={12} />
-                  </summary>
-                  <p className="mt-3 text-xs leading-[17px] text-bs-text-secondary">
-                    {plugins.join(", ")}
-                  </p>
-                </details>
-              )}
-              {risks && (
-                <details className="rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-bs-text-primary">
-                    Risks &amp; Assumptions
-                    <ChevronRight size={12} />
-                  </summary>
-                  <p className="mt-3 text-xs leading-[17px] text-bs-text-secondary">
-                    {risks}
-                  </p>
-                </details>
-              )}
-            </div>
-          </>
-        ) : (
-          <p className="mt-3 text-xs text-bs-text-muted">
-            No structured spec yet. Add a brief to generate one.
+            <p className="mt-2 text-xs leading-[18px] text-bs-text-secondary">
+              Edit the build plan the theme generator uses for pages, style
+              direction, data models, and plugin boundaries.
+            </p>
+          </div>
+          <button
+            className="flex h-8 items-center gap-1.5 rounded-bs border border-bs-accent/25 bg-bs-accent/10 px-3 text-xs text-bs-accent disabled:opacity-60"
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              void saveProject();
+            }}
+          >
+            <Save size={12} />
+            {saving ? "Saving..." : "Save"}
+          </button>
+        </div>
+        {savedNotice ? (
+          <p className="mt-3 rounded-bs border border-bs-accent/20 bg-bs-accent/10 px-3 py-2 text-xs text-bs-accent">
+            {savedNotice}
           </p>
-        )}
+        ) : null}
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <BriefField
+            label="Target audience"
+            value={form.audience}
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, audience: value }))
+            }
+          />
+          <BriefField
+            label="Site goal"
+            value={form.goal}
+            onChange={(value) => setForm((prev) => ({ ...prev, goal: value }))}
+          />
+          <BriefField
+            label="Budget range"
+            value={form.budget}
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, budget: value }))
+            }
+          />
+          <BriefField
+            label="Brand tone"
+            value={form.brandTone}
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, brandTone: value }))
+            }
+          />
+        </div>
+        <div className="mt-3 grid gap-3">
+          <BriefField
+            label="Sitemap"
+            value={form.pages}
+            onChange={(value) => setForm((prev) => ({ ...prev, pages: value }))}
+            multiline
+            hint="Comma-separated pages. These feed the generated templates and preview navigation."
+          />
+          <BriefField
+            label="Technical requirements"
+            value={form.plugins}
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, plugins: value }))
+            }
+            multiline
+            hint="Plugins and integrations. CPT data stays in the companion plugin when needed."
+          />
+          <BriefField
+            label="Risks and assumptions"
+            value={form.risks}
+            onChange={(value) => setForm((prev) => ({ ...prev, risks: value }))}
+            multiline
+          />
+        </div>
+        <div className="mt-4 rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+              CPTs needed for this build
+            </p>
+            <Link
+              href={`/app/projects/${project.id}/data`}
+              className="text-xs text-bs-accent hover:underline"
+            >
+              Edit in Data
+            </Link>
+          </div>
+          {cptSummary.length > 0 ? (
+            <div className="mt-3 grid gap-2 md:grid-cols-2">
+              {cptSummary.map((cpt) => (
+                <div
+                  key={cpt.slug}
+                  className="rounded-bs border border-bs-border bg-bs-surface-2 p-3"
+                >
+                  <p className="text-xs font-medium text-bs-text-body">
+                    {cpt.pluralLabel}
+                  </p>
+                  <p className="mt-1 font-mono text-[9px] text-bs-text-muted">
+                    {cpt.slug} · {cpt.fields.length} fields ·{" "}
+                    {cpt.archiveTemplate}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-bs-text-muted">
+              No custom post types are required yet. Add portfolio, service,
+              location, team, or testimonial requirements to generate CPTs.
+            </p>
+          )}
+        </div>
       </Card>
     </div>
   );
 }
 
+function BriefField({
+  label,
+  value,
+  onChange,
+  multiline = false,
+  hint
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  multiline?: boolean;
+  hint?: string;
+}) {
+  return (
+    <label className="block">
+      <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+        {label}
+      </span>
+      {multiline ? (
+        <textarea
+          className="mt-2 min-h-20 w-full rounded-bs border border-bs-border bg-bs-surface-1 p-2 text-xs leading-[18px] text-bs-text-body outline-none focus:border-bs-accent/40"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : (
+        <input
+          className="mt-2 h-9 w-full rounded-bs border border-bs-border bg-bs-surface-1 px-2 text-xs text-bs-text-body outline-none focus:border-bs-accent/40"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+      {hint ? (
+        <span className="mt-1 block text-[10px] leading-[15px] text-bs-text-subtle">
+          {hint}
+        </span>
+      ) : null}
+    </label>
+  );
+}
+
+function splitList(value: string) {
+  return value
+    .split(/[,;\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 // ---------------------------------------------------------------------------
 // Phase 4 workspaces
 // ---------------------------------------------------------------------------
-function StylesWorkspace() {
-  const palette = [
-    ["Primary", "#1a1612"],
-    ["Secondary", "#f6f0ea"],
-    ["Accent", "#c8b89a"],
-    ["Muted", "#8b7862"],
-    ["Surface", "#2a2018"],
-    ["Text Primary", "#1a1612"],
-    ["Text Muted", "#6a5a48"],
-    ["Border", "#e0d8cc"]
-  ] as const;
+function StylesWorkspace({
+  projectId,
+  projectData,
+  liveData,
+  onChanged
+}: {
+  projectId: string;
+  projectData: ProjectData | null;
+  liveData: ProjectLiveData;
+  onChanged: () => void;
+}) {
+  const [activePanel, setActivePanel] = useState("Colors");
+  const [paletteDraft, setPaletteDraft] = useState(liveData.palette);
+  const [typographyDraft, setTypographyDraft] = useState(
+    liveData.typography.map((item) => ({
+      name: item.name ?? "Font",
+      fontFamily: item.fontFamily ?? ""
+    }))
+  );
+  const [spacingDraft, setSpacingDraft] = useState(
+    liveData.spacing.map((item) => ({
+      slug: item.slug ?? "space",
+      size: item.size ?? ""
+    }))
+  );
+  const [savingStyles, setSavingStyles] = useState(false);
+  const [styleNotice, setStyleNotice] = useState<string | null>(null);
   const styleNav = [
     "Colors",
     "Typography",
@@ -1048,11 +1170,58 @@ function StylesWorkspace() {
     "Components",
     "Motion"
   ];
-  const contrastRows = [
-    ["Body text on Surface", "4.8:1", "AA"],
-    ["Accent on Surface", "3.2:1", "AA Large"],
-    ["Muted text on White", "4.1:1", "AA"]
-  ] as const;
+  const contrastRows = buildContrastRows(paletteDraft);
+
+  useEffect(() => {
+    setPaletteDraft(liveData.palette);
+    setTypographyDraft(
+      liveData.typography.map((item) => ({
+        name: item.name ?? "Font",
+        fontFamily: item.fontFamily ?? ""
+      }))
+    );
+    setSpacingDraft(
+      liveData.spacing.map((item) => ({
+        slug: item.slug ?? "space",
+        size: item.size ?? ""
+      }))
+    );
+  }, [liveData.palette, liveData.spacing, liveData.typography]);
+
+  async function saveStyles() {
+    setSavingStyles(true);
+    setStyleNotice(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          structuredSpec: {
+            ...(projectData?.brief?.structuredSpec ?? {}),
+            styleOverrides: {
+              palette: paletteDraft,
+              typography: typographyDraft,
+              spacing: spacingDraft
+            }
+          },
+          styleSettings: {
+            palette: paletteDraft,
+            typography: typographyDraft,
+            spacing: spacingDraft
+          }
+        })
+      });
+      if (!res.ok) throw new Error("Could not save styles");
+      setStyleNotice("Saved styles to the active theme version.");
+      onChanged();
+    } catch (error) {
+      setStyleNotice(
+        error instanceof Error ? error.message : "Could not save styles"
+      );
+    } finally {
+      setSavingStyles(false);
+    }
+  }
 
   return (
     <div className="grid min-h-[calc(100vh-84px)] grid-cols-[160px_minmax(0,1fr)_300px]">
@@ -1061,15 +1230,16 @@ function StylesWorkspace() {
           Style System
         </p>
         <div className="grid gap-1">
-          {styleNav.map((item, index) => (
+          {styleNav.map((item) => (
             <button
               key={item}
               className={`rounded-bs px-3 py-2 text-left text-xs ${
-                index === 0
+                activePanel === item
                   ? "bg-bs-accent-tint-fill text-bs-accent-light"
                   : "text-bs-text-subtle hover:bg-bs-surface-2 hover:text-bs-text-secondary"
               }`}
               type="button"
+              onClick={() => setActivePanel(item)}
             >
               {item}
             </button>
@@ -1079,79 +1249,270 @@ function StylesWorkspace() {
           <p className="mb-2 font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
             Export
           </p>
-          {["theme.json", "style.css", "tokens.json"].map((item) => (
-            <button
-              key={item}
+          {liveData.downloads.map((item) => (
+            <a
+              key={item.fileName}
               className="mt-2 flex items-center gap-2 text-xs text-bs-text-muted hover:text-bs-accent"
-              type="button"
+              href={`/api/projects/${projectId}/artifacts/${encodeURIComponent(item.fileName)}`}
             >
               <Download size={11} />
-              {item}
-            </button>
+              {item.label}
+            </a>
           ))}
         </div>
       </aside>
       <section className="p-6">
-        <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
-          Color Palette — Extracted From Brand Assets
-        </p>
-        <div className="mt-4 grid grid-cols-4 gap-3">
-          {palette.map(([label, color]) => (
-            <div key={label}>
-              <div
-                className="h-20 rounded-bs-lg border border-bs-border"
-                style={{ backgroundColor: color }}
-              />
-              <p className="mt-2 text-xs text-bs-text-secondary">{label}</p>
-              <p className="font-mono text-[9px] text-bs-text-muted">{color}</p>
-            </div>
-          ))}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+              {activePanel}
+            </p>
+            <p className="mt-2 text-xs leading-[18px] text-bs-text-secondary">
+              Edit generated theme tokens, then save to update the active
+              WordPress preview source.
+            </p>
+          </div>
+          <button
+            className="flex h-8 items-center gap-1.5 rounded-bs border border-bs-accent/25 bg-bs-accent/10 px-3 text-xs text-bs-accent disabled:opacity-60"
+            type="button"
+            disabled={savingStyles}
+            onClick={() => {
+              void saveStyles();
+            }}
+          >
+            <Save size={12} />
+            {savingStyles ? "Saving..." : "Save styles"}
+          </button>
         </div>
-        <Card className="mt-6 p-4">
-          <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
-            Contrast Check — WCAG AA
+        {styleNotice ? (
+          <p className="mt-3 rounded-bs border border-bs-border bg-bs-surface-1 px-3 py-2 text-xs text-bs-text-secondary">
+            {styleNotice}
           </p>
-          <div className="mt-3 grid gap-3">
-            {contrastRows.map(([label, ratio, result]) => (
-              <div key={label} className="flex items-center gap-3">
-                <CheckCircle2 size={14} className="shrink-0 text-bs-accent" />
-                <span className="flex-1 text-[12px] text-bs-text-secondary">
-                  {label}
-                </span>
-                <span className="font-mono text-xs text-bs-text-muted">
-                  {ratio}
-                </span>
-                <Badge className="shrink-0 text-[9px]">{result}</Badge>
+        ) : null}
+        {activePanel === "Colors" ? (
+          <>
+            {paletteDraft.length > 0 ? (
+              <div className="mt-4 grid grid-cols-4 gap-3">
+                {paletteDraft.map(({ label, color }, index) => (
+                  <label key={`${label}-${index}`} className="block">
+                    <input
+                      className="h-20 w-full cursor-pointer rounded-bs-lg border border-bs-border bg-transparent"
+                      type="color"
+                      value={normalizeHexColor(color)}
+                      onChange={(event) => {
+                        setPaletteDraft((prev) =>
+                          prev.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, color: event.target.value }
+                              : item
+                          )
+                        );
+                      }}
+                    />
+                    <span className="mt-2 block text-xs text-bs-text-secondary">
+                      {label}
+                    </span>
+                    <span className="font-mono text-[9px] text-bs-text-muted">
+                      {color}
+                    </span>
+                  </label>
+                ))}
               </div>
+            ) : (
+              <Card className="mt-4 p-4">
+                <p className="text-xs text-bs-text-muted">
+                  Generate a theme to load palette tokens from theme.json.
+                </p>
+              </Card>
+            )}
+            <Card className="mt-6 p-4">
+              <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
+                Contrast Check — WCAG AA
+              </p>
+              <div className="mt-3 grid gap-3">
+                {contrastRows.map(([label, ratio, result]) => (
+                  <div key={label} className="flex items-center gap-3">
+                    <CheckCircle2
+                      size={14}
+                      className="shrink-0 text-bs-accent"
+                    />
+                    <span className="flex-1 text-[12px] text-bs-text-secondary">
+                      {label}
+                    </span>
+                    <span className="font-mono text-xs text-bs-text-muted">
+                      {ratio}
+                    </span>
+                    <Badge className="shrink-0 text-[9px]">{result}</Badge>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </>
+        ) : activePanel === "Typography" ? (
+          <div className="mt-4 grid gap-3">
+            {typographyDraft.map((font, index) => (
+              <Card
+                key={`${font.name}-${index}`}
+                className="grid gap-3 p-4 md:grid-cols-2"
+              >
+                <BriefField
+                  label="Token name"
+                  value={font.name}
+                  onChange={(value) =>
+                    setTypographyDraft((prev) =>
+                      prev.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, name: value } : item
+                      )
+                    )
+                  }
+                />
+                <BriefField
+                  label="Font family"
+                  value={font.fontFamily}
+                  onChange={(value) =>
+                    setTypographyDraft((prev) =>
+                      prev.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, fontFamily: value }
+                          : item
+                      )
+                    )
+                  }
+                />
+              </Card>
             ))}
           </div>
-        </Card>
+        ) : activePanel === "Spacing" ? (
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {spacingDraft.map((space, index) => (
+              <Card key={`${space.slug}-${index}`} className="grid gap-3 p-4">
+                <BriefField
+                  label="Slug"
+                  value={space.slug}
+                  onChange={(value) =>
+                    setSpacingDraft((prev) =>
+                      prev.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, slug: value } : item
+                      )
+                    )
+                  }
+                />
+                <BriefField
+                  label="Size"
+                  value={space.size}
+                  onChange={(value) =>
+                    setSpacingDraft((prev) =>
+                      prev.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, size: value } : item
+                      )
+                    )
+                  }
+                />
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <Card className="mt-4 p-4">
+            <p className="text-xs leading-[18px] text-bs-text-secondary">
+              {activePanel} options are included in the exported theme settings.
+              Use the Save button to persist the current style package before
+              exporting.
+            </p>
+          </Card>
+        )}
       </section>
       <aside className="border-l border-bs-border p-4">
         <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
           theme.json preview
         </p>
         <pre className="mt-3 max-h-[72vh] overflow-auto whitespace-pre-wrap rounded-bs-lg border border-bs-border bg-bs-surface-1 p-3 font-mono text-[9px] leading-[15px] text-bs-text-muted">
-          {themeJsonPreview}
+          {liveData.themeJsonPreview}
         </pre>
       </aside>
     </div>
   );
 }
 
-function ComponentsWorkspace() {
+function normalizeHexColor(value: string) {
+  return /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#5a9ae0";
+}
+
+function buildContrastRows(
+  palette: Array<{ label: string; color: string }>
+): Array<[string, string, string]> {
+  if (palette.length < 2) return [["Theme colors", "—", "Pending"]];
+  const [first, second] = palette;
+  return [
+    [
+      `${first?.label ?? "Primary"} on ${second?.label ?? "Secondary"}`,
+      "Live",
+      "Check"
+    ],
+    [
+      `${second?.label ?? "Secondary"} on ${first?.label ?? "Primary"}`,
+      "Live",
+      "Check"
+    ],
+    ["Token file", `${palette.length} colors`, "Loaded"]
+  ];
+}
+
+function ComponentsWorkspace({ projectId }: { projectId: string }) {
   const categories = [
     "All",
-    "Hero",
-    "Nav",
+    "Heroes",
+    "Navigation",
     "Services",
     "Portfolio",
-    "Team",
-    "CTA",
-    "Footer",
-    "Saved"
+    "Testimonials",
+    "CTAs",
+    "Blog",
+    "Contact",
+    "My Library"
   ];
-  const visibleComponents = curatedComponents.slice(0, 9);
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const visibleComponents = curatedComponents.filter((component) => {
+    const categoryMatch =
+      activeCategory === "All" ||
+      component.category.toLowerCase() ===
+        activeCategory.replace(/s$/, "").toLowerCase() ||
+      component.tags.some(
+        (tag) => tag.toLowerCase() === activeCategory.toLowerCase()
+      );
+    const text =
+      `${component.name} ${component.description} ${component.tags.join(" ")}`.toLowerCase();
+    return categoryMatch && text.includes(query.toLowerCase());
+  });
+
+  async function insertComponent(
+    component: (typeof curatedComponents)[number]
+  ) {
+    await fetch(`/api/projects/${projectId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        role: "user",
+        mode: "edit",
+        content: `Insert ${component.name} (${component.slug}) into the active theme.`
+      })
+    });
+    setNotice(`${component.name} queued as a chat revision.`);
+  }
+
+  async function saveComponent(component: (typeof curatedComponents)[number]) {
+    const res = await fetch(`/api/projects/${projectId}/components`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: component.slug })
+    });
+    setNotice(
+      res.ok
+        ? `${component.name} saved to your library.`
+        : `Could not save ${component.name}.`
+    );
+  }
 
   return (
     <div className="grid min-h-[calc(100vh-84px)] grid-cols-[160px_minmax(0,1fr)]">
@@ -1161,17 +1522,18 @@ function ComponentsWorkspace() {
           Category
         </p>
         <div className="grid gap-1">
-          {categories.map((category, index) => (
+          {categories.map((category) => (
             <button
               key={category}
               className={`rounded-bs px-3 py-2 text-left text-xs ${
-                index === 0
+                activeCategory === category
                   ? "bg-bs-accent-tint-fill text-bs-accent-light"
                   : "text-bs-text-subtle hover:bg-bs-surface-2 hover:text-bs-text-secondary"
               }`}
               type="button"
+              onClick={() => setActiveCategory(category)}
             >
-              {category}
+              <span>{category}</span>
             </button>
           ))}
         </div>
@@ -1180,15 +1542,23 @@ function ComponentsWorkspace() {
       <section className="p-4">
         <div className="mb-4 flex items-center justify-between gap-4">
           <p className="font-mono text-[9px] uppercase tracking-[0.08em] text-bs-text-muted">
-            All components
+            {activeCategory} components
           </p>
-          <div className="flex items-center gap-2 rounded-bs border border-bs-border bg-bs-surface-1 px-3 py-2">
+          <label className="flex items-center gap-2 rounded-bs border border-bs-border bg-bs-surface-1 px-3 py-2">
             <Search size={12} className="text-bs-text-muted" />
-            <span className="text-xs text-bs-text-muted">
-              Search components
-            </span>
-          </div>
+            <input
+              className="w-40 bg-transparent text-xs text-bs-text-secondary outline-none placeholder:text-bs-text-muted"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search components"
+            />
+          </label>
         </div>
+        {notice ? (
+          <p className="mb-3 rounded-bs border border-bs-accent/20 bg-bs-accent/10 px-3 py-2 text-xs text-bs-accent">
+            {notice}
+          </p>
+        ) : null}
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {visibleComponents.map((component, index) => (
@@ -1224,11 +1594,25 @@ function ComponentsWorkspace() {
                   ))}
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
-                  <Button variant="ghost" size="sm" className="h-7 px-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2"
+                    onClick={() => {
+                      void insertComponent(component);
+                    }}
+                  >
                     <Plus size={11} />
                     Insert
                   </Button>
-                  <Button variant="ghost" size="sm" className="h-7 px-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2"
+                    onClick={() => {
+                      void saveComponent(component);
+                    }}
+                  >
                     <Save size={11} />
                     Save to library
                   </Button>
@@ -1242,10 +1626,56 @@ function ComponentsWorkspace() {
   );
 }
 
-function PluginsWorkspace() {
-  const enabledCount = phase7DepthPlan.pluginSpecs.filter(
+function PluginsWorkspace({
+  projectId,
+  projectData,
+  liveData,
+  onChanged
+}: {
+  projectId: string;
+  projectData: ProjectData | null;
+  liveData: ProjectLiveData;
+  onChanged: () => void;
+}) {
+  const depthPlan = liveData.depthPlan;
+  const enabledCount = depthPlan.pluginSpecs.filter(
     (plugin) => plugin.enabled
   ).length;
+  const companionPlugin = buildCompanionPlugin({
+    pluginSlug: `${liveData.activeManifest?.themeSlug ?? "blocksmith"}-core`,
+    pluginName: `${projectData?.name ?? "Blocksmith"} Core`,
+    textDomain: `${liveData.activeManifest?.themeSlug ?? "blocksmith"}-core`,
+    depthPlan
+  });
+
+  async function togglePlugin(name: string, enabled: boolean) {
+    const current = Array.isArray(projectData?.brief?.structuredSpec?.plugins)
+      ? (projectData.brief.structuredSpec.plugins as string[])
+      : [];
+    const next = enabled
+      ? current.filter((plugin) => plugin !== name)
+      : Array.from(new Set([...current, name]));
+    await fetch(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        structuredSpec: {
+          ...(projectData?.brief?.structuredSpec ?? {}),
+          plugins: next
+        }
+      })
+    });
+    onChanged();
+  }
+
+  async function generateCompanionPlugin() {
+    await fetch(`/api/projects/${projectId}/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "companion-plugin" })
+    });
+    onChanged();
+  }
 
   return (
     <div className="grid min-h-[calc(100vh-84px)] grid-cols-[minmax(0,1fr)_280px] gap-6">
@@ -1254,7 +1684,7 @@ function PluginsWorkspace() {
           Plugins — {enabledCount} Active
         </p>
         <div className="grid gap-3">
-          {phase7DepthPlan.pluginSpecs.map((plugin) => (
+          {depthPlan.pluginSpecs.map((plugin) => (
             <Card key={plugin.name} className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
@@ -1296,6 +1726,9 @@ function PluginsWorkspace() {
                       : "border-bs-border bg-bs-surface-4"
                   }`}
                   type="button"
+                  onClick={() => {
+                    void togglePlugin(plugin.name, plugin.enabled);
+                  }}
                 >
                   <span
                     className={`absolute top-[3px] size-[14px] rounded-bs-full bg-bs-text-primary transition ${
@@ -1319,11 +1752,11 @@ function PluginsWorkspace() {
           </div>
           <BoundaryList
             title="Theme handles"
-            items={phase7DepthPlan.boundary.themeHandles}
+            items={depthPlan.boundary.themeHandles}
           />
           <BoundaryList
             title="Companion plugin handles"
-            items={phase7DepthPlan.boundary.companionPluginHandles}
+            items={depthPlan.boundary.companionPluginHandles}
           />
         </Card>
 
@@ -1337,13 +1770,16 @@ function PluginsWorkspace() {
               <p className="mt-2 text-xs leading-[17px] text-bs-text-muted">
                 CPT data should live in{" "}
                 <span className="font-mono text-bs-text-secondary">
-                  {phase7CompanionPlugin.files[0]?.path}
+                  {companionPlugin.files[0]?.path}
                 </span>
                 , not the theme. This protects client data if the theme changes.
               </p>
               <button
                 className="mt-3 flex items-center gap-1 text-xs text-bs-accent"
                 type="button"
+                onClick={() => {
+                  void generateCompanionPlugin();
+                }}
               >
                 <Download size={10} />
                 Generate companion plugin
@@ -1357,7 +1793,7 @@ function PluginsWorkspace() {
             Generated ZIP contents
           </p>
           <div className="mt-3 grid gap-1 font-mono text-[9px] text-bs-text-muted">
-            {phase7CompanionPlugin.files.slice(0, 6).map((file) => (
+            {companionPlugin.files.slice(0, 6).map((file) => (
               <span
                 key={file.path}
                 className="rounded-bs border border-bs-accent/20 bg-bs-accent/10 px-2 py-1 text-bs-accent"
@@ -1393,15 +1829,113 @@ function BoundaryList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function DataWorkspace() {
+function DataWorkspace({
+  projectId,
+  projectData,
+  liveData,
+  onChanged
+}: {
+  projectId: string;
+  projectData: ProjectData | null;
+  liveData: ProjectLiveData;
+  onChanged: () => void;
+}) {
+  const depthPlan = liveData.depthPlan;
   const [selectedSlug, setSelectedSlug] = useState("projects");
   const selectedCpt =
-    phase7DepthPlan.customPostTypes.find((cpt) => cpt.slug === selectedSlug) ??
-    phase7DepthPlan.customPostTypes[0]!;
+    depthPlan.customPostTypes.find((cpt) => cpt.slug === selectedSlug) ??
+    depthPlan.customPostTypes[0];
   const schema =
-    phase7DepthPlan.schemaRecommendations.find(
-      (item) => item.cptSlug === selectedCpt.slug
-    ) ?? phase7DepthPlan.schemaRecommendations[0]!;
+    depthPlan.schemaRecommendations.find(
+      (item) => item.cptSlug === selectedCpt?.slug
+    ) ?? depthPlan.schemaRecommendations[0];
+  const structuredRawBrief = projectData?.brief?.structuredSpec?.rawBrief;
+  const currentBrief =
+    typeof structuredRawBrief === "string"
+      ? structuredRawBrief
+      : (projectData?.brief?.rawBrief ?? "");
+
+  async function patchSpec(update: Record<string, unknown>) {
+    await fetch(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        structuredSpec: {
+          ...(projectData?.brief?.structuredSpec ?? {}),
+          ...update
+        }
+      })
+    });
+    onChanged();
+  }
+
+  async function addCpt() {
+    const existing = Array.isArray(projectData?.brief?.structuredSpec?.pages)
+      ? (projectData.brief.structuredSpec.pages as string[])
+      : [];
+    const existingPlugins = Array.isArray(
+      projectData?.brief?.structuredSpec?.plugins
+    )
+      ? (projectData.brief.structuredSpec.plugins as string[])
+      : [];
+    await patchSpec({
+      businessType:
+        typeof projectData?.brief?.structuredSpec?.businessType === "string"
+          ? projectData.brief.structuredSpec.businessType
+          : "professional services",
+      audience:
+        typeof projectData?.brief?.structuredSpec?.audience === "string"
+          ? projectData.brief.structuredSpec.audience
+          : "prospective clients",
+      goal:
+        typeof projectData?.brief?.structuredSpec?.goal === "string"
+          ? projectData.brief.structuredSpec.goal
+          : "showcase work and generate leads",
+      budget:
+        typeof projectData?.brief?.structuredSpec?.budget === "string"
+          ? projectData.brief.structuredSpec.budget
+          : "TBD",
+      brand:
+        typeof projectData?.brief?.structuredSpec?.brand === "object" &&
+        projectData.brief.structuredSpec.brand !== null
+          ? projectData.brief.structuredSpec.brand
+          : { tone: "professional", style: "custom starter theme" },
+      pages: Array.from(new Set([...existing, "Projects", "Services"])),
+      plugins: Array.from(new Set([...existingPlugins, "ACF Pro"])),
+      rawBrief: `${currentBrief} Include Projects and Services custom post types with editable ACF fields.`
+    });
+    setSelectedSlug("projects");
+  }
+
+  async function generateSampleContent() {
+    await fetch(`/api/projects/${projectId}/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "sample-content", cpt: selectedCpt?.slug })
+    });
+    onChanged();
+  }
+
+  if (!selectedCpt) {
+    return (
+      <Card className="p-4">
+        <p className="text-xs text-bs-text-muted">
+          Add project pages or data requirements to generate CPTs and fields.
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-3"
+          onClick={() => {
+            void addCpt();
+          }}
+        >
+          <Plus size={11} />
+          Add CPT
+        </Button>
+      </Card>
+    );
+  }
 
   return (
     <div className="grid min-h-[calc(100vh-84px)] grid-cols-[180px_minmax(0,1fr)]">
@@ -1410,7 +1944,7 @@ function DataWorkspace() {
           Custom Post Types
         </p>
         <div className="grid gap-2">
-          {phase7DepthPlan.customPostTypes.map((cpt) => (
+          {depthPlan.customPostTypes.map((cpt) => (
             <button
               key={cpt.slug}
               className={`rounded-bs-lg border p-3 text-left ${
@@ -1438,6 +1972,9 @@ function DataWorkspace() {
             variant="ghost"
             size="sm"
             className="mt-1 h-8 w-full justify-center"
+            onClick={() => {
+              void addCpt();
+            }}
           >
             <Plus size={11} />
             Add CPT
@@ -1455,7 +1992,13 @@ function DataWorkspace() {
               post_type: {selectedCpt.slug}
             </p>
           </div>
-          <Button variant="ghost" size="sm">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              void generateSampleContent();
+            }}
+          >
             <Sparkles size={12} />
             Generate sample content
           </Button>
@@ -1499,6 +2042,11 @@ function DataWorkspace() {
           <button
             className="flex h-10 items-center gap-2 px-4 text-[12px] text-bs-text-muted hover:text-bs-accent"
             type="button"
+            onClick={() => {
+              void patchSpec({
+                rawBrief: `${currentBrief} Add a ${selectedCpt.slug} detail field.`
+              });
+            }}
           >
             <Plus size={12} />
             Add field
@@ -1515,13 +2063,20 @@ function DataWorkspace() {
           <p className="mt-3 text-xs leading-[18px] text-bs-text-muted">
             Use{" "}
             <strong className="text-bs-text-secondary">
-              {schema.schemaType}
+              {schema?.schemaType ?? "Schema.org"}
             </strong>{" "}
-            schema. {schema.rationale}
+            schema. {schema?.rationale ?? "No schema recommendation yet."}
           </p>
           <button
             className="mt-3 text-xs text-bs-accent hover:underline"
             type="button"
+            onClick={() => {
+              void patchSpec({
+                schemaPreference: schema
+                  ? { cptSlug: schema.cptSlug, schemaType: schema.schemaType }
+                  : null
+              });
+            }}
           >
             Apply suggested schema
           </button>
@@ -1531,7 +2086,13 @@ function DataWorkspace() {
   );
 }
 
-function QaWorkspace() {
+function QaWorkspace({
+  projectId,
+  report
+}: {
+  projectId: string;
+  report: ProjectLiveData["qaReport"];
+}) {
   const filters = [
     "All",
     "Design",
@@ -1541,6 +2102,25 @@ function QaWorkspace() {
     "SEO",
     "Security"
   ];
+  const [activeFilter, setActiveFilter] = useState("All");
+  const visibleIssues =
+    activeFilter === "All"
+      ? report.issues
+      : report.issues.filter(
+          (issue) => issue.category === activeFilter.toLowerCase()
+        );
+
+  async function fixIssue(issue: QaIssue) {
+    await fetch(`/api/projects/${projectId}/revise`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `Fix QA issue: ${issue.title}. ${issue.details}`,
+        mode: "qa",
+        issueContext: issue
+      })
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -1548,12 +2128,12 @@ function QaWorkspace() {
       <div className="grid grid-cols-[180px_repeat(6,minmax(0,1fr))] gap-3">
         <Card className="flex min-h-[130px] flex-col items-center justify-center p-4">
           <p className="text-[48px] font-light leading-none text-bs-text-primary">
-            {phase4Report.score}
+            {report.score}
           </p>
           <p className="mt-2 text-xs text-bs-text-muted">Theme Health Score</p>
           <p className="text-[9px] text-bs-text-subtle">out of 100</p>
         </Card>
-        {phase4Report.categories.map((category) => (
+        {report.categories.map((category) => (
           <ScoreCard
             key={category.category}
             category={category.category}
@@ -1566,27 +2146,34 @@ function QaWorkspace() {
       <Card className="p-0 overflow-hidden">
         <div className="flex items-center justify-between border-b border-bs-border px-4 py-3">
           <div className="flex flex-wrap gap-1.5">
-            {filters.map((filter, index) => (
+            {filters.map((filter) => (
               <button
                 key={filter}
                 className={`rounded-bs border px-3 py-1.5 text-xs ${
-                  index === 0
+                  activeFilter === filter
                     ? "border-bs-accent-tint-border bg-bs-accent-tint-fill text-bs-accent-light"
                     : "border-bs-border bg-bs-surface-1 text-bs-text-subtle hover:bg-bs-surface-2"
                 }`}
                 type="button"
+                onClick={() => setActiveFilter(filter)}
               >
                 {filter}
               </button>
             ))}
           </div>
           <span className="shrink-0 text-xs text-bs-text-muted">
-            {phase4Report.openIssueCount} issues to fix
+            {visibleIssues.length} issues to fix
           </span>
         </div>
         <div className="divide-y divide-bs-border">
-          {phase4Report.issues.map((issue) => (
-            <IssueRow key={issue.id} issue={issue} />
+          {visibleIssues.map((issue) => (
+            <IssueRow
+              key={issue.id}
+              issue={issue}
+              onFix={() => {
+                void fixIssue(issue);
+              }}
+            />
           ))}
         </div>
       </Card>
@@ -1630,7 +2217,7 @@ function ScoreCard({
   );
 }
 
-function IssueRow({ issue }: { issue: QaIssue }) {
+function IssueRow({ issue, onFix }: { issue: QaIssue; onFix: () => void }) {
   return (
     <div className="flex items-start gap-3 px-4 py-3">
       <AlertTriangle
@@ -1656,7 +2243,12 @@ function IssueRow({ issue }: { issue: QaIssue }) {
           {issue.details}
         </p>
       </div>
-      <Button variant="ghost" size="sm" className="h-7 shrink-0 px-3 text-xs">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 shrink-0 px-3 text-xs"
+        onClick={onFix}
+      >
         Fix →
       </Button>
     </div>
@@ -1665,24 +2257,65 @@ function IssueRow({ issue }: { issue: QaIssue }) {
 
 function ExportWorkspace({
   projectId,
-  projectData
+  projectData,
+  liveData
 }: {
   projectId: string;
-  projectData: any;
+  projectData: ProjectData | null;
+  liveData: ProjectLiveData;
 }) {
+  const activeManifest = liveData.activeManifest;
+  if (!activeManifest) {
+    return (
+      <Card className="p-4">
+        <p className="text-xs text-bs-text-muted">
+          Generate a theme version before exporting artifacts.
+        </p>
+      </Card>
+    );
+  }
+
+  const activeBundle = buildExportBundle(activeManifest, liveData.qaReport, {
+    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    secret: "blocksmith-mvp-preview",
+    baseUrl:
+      typeof window === "undefined"
+        ? "https://blocksmith.ai"
+        : window.location.origin
+  });
+  const activeSlug = activeBundle.summary.theme
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
   const handoffDocuments = [
-    ...phase4ExportBundle.documents,
+    ...activeBundle.documents,
     {
       kind: "launch-checklist",
       label: "Launch Checklist",
-      fileName: `${samplePhase4Manifest.themeSlug}-launch-checklist.md`,
+      fileName: `${activeSlug}-launch-checklist.md`,
+      mimeType: "text/markdown",
+      contentBase64: btoa(
+        `# Launch Checklist\n\n- Install theme ZIP\n- Activate companion plugin if needed\n- Review Theme Health Score: ${activeBundle.summary.qaScore}\n- Share preview link with client\n`
+      ),
       description:
         "Pre-handoff DNS, plugin, QA, backup, and client approval checklist"
     },
     {
       kind: "playground-blueprint",
       label: "Playground Blueprint",
-      fileName: `${samplePhase4Manifest.themeSlug}-blueprint.json`,
+      fileName: `${activeSlug}-blueprint.json`,
+      mimeType: "application/json",
+      contentBase64: btoa(
+        JSON.stringify(
+          {
+            landingPage: "/",
+            preferredVersions: { php: "8.3", wp: "latest" },
+            features: { networking: true }
+          },
+          null,
+          2
+        )
+      ),
       description:
         "WordPress Playground blueprint for one-click preview recreation"
     }
@@ -1696,7 +2329,7 @@ function ExportWorkspace({
             Export Packages
           </p>
           <div className="grid gap-3">
-            {phase4ExportBundle.packages.map((pkg, idx) => (
+            {activeBundle.packages.map((pkg, idx) => (
               <Card
                 key={pkg.kind}
                 className="flex items-center justify-between p-4"
@@ -1723,9 +2356,11 @@ function ExportWorkspace({
                     </p>
                   </div>
                 </div>
-                <Button variant="ghost" size="sm">
-                  <Download size={12} />
-                  Download
+                <Button asChild variant="ghost" size="sm">
+                  <a href={`/api/projects/${projectId}/artifacts/${pkg.kind}`}>
+                    <Download size={12} />
+                    Download
+                  </a>
                 </Button>
               </Card>
             ))}
@@ -1738,84 +2373,20 @@ function ExportWorkspace({
                   <p className="text-[12px] font-medium text-bs-text-body">
                     GitHub Repository
                     <span className="ml-2 font-mono text-[9px] text-bs-text-muted">
-                      {phase6GitHubPlan.repository.fullName}
+                      Connect GitHub App
                     </span>
                   </p>
                   <p className="mt-1 text-xs text-bs-text-muted">
-                    Branch {phase6GitHubPlan.branchName} · optional PR with
-                    generated changelog.
+                    Install the Blocksmith GitHub App, then push this
+                    ThemeVersion as a branch or pull request.
                   </p>
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={async () => {
-                  if (!projectData) return;
-
-                  // Get the latest theme version to export
-                  const latestVersion = projectData.versions[0]; // Assuming sorted by desc
-                  if (!latestVersion) {
-                    alert("No theme version available to export");
-                    return;
-                  }
-
-                  try {
-                    // Fetch the theme manifest from the artifact URL or regenerate if needed
-                    let manifest: any;
-                    if (latestVersion.artifactUrl) {
-                      const response = await fetch(latestVersion.artifactUrl);
-                      manifest = await response.json();
-                    } else {
-                      // Fallback: get manifest from the fileManifest in the version
-                      manifest = latestVersion.fileManifest;
-                    }
-
-                    // Prepare files for GitHub export
-                    const files = Object.entries(manifest.files || {}).map(
-                      ([path, content]) => ({
-                        path,
-                        content:
-                          typeof content === "string"
-                            ? content
-                            : JSON.stringify(content, null, 2)
-                      })
-                    );
-
-                    // Call the GitHub export API
-                    const response = await fetch(
-                      `/api/projects/${projectId}/export/github`,
-                      {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          owner: "meridian-agency", // This should come from user input or settings
-                          repo: "meridian-studio-theme",
-                          branchName: `blocksmith/${manifest.themeSlug}-v${latestVersion.version}`,
-                          commitMessage: `Export ${manifest.themeSlug} v${latestVersion.version} from Blocksmith`,
-                          files,
-                          createPullRequest: true
-                        })
-                      }
-                    );
-
-                    if (response.ok) {
-                      const result = await response.json();
-                      alert(
-                        `GitHub export successful! Commit SHA: ${result.commitSha}`
-                      );
-                    } else {
-                      const error = await response.json();
-                      alert(`GitHub export failed: ${error.error}`);
-                    }
-                  } catch (error) {
-                    console.error("GitHub export error:", error);
-                    alert("GitHub export failed");
-                  }
-                }}
-              >
-                <GitBranch size={12} />
-                Push
+              <Button asChild variant="ghost" size="sm">
+                <a href={`/api/projects/${projectId}/export/github`}>
+                  <GitBranch size={12} />
+                  Connect
+                </a>
               </Button>
             </Card>
           </div>
@@ -1845,13 +2416,13 @@ function ExportWorkspace({
                   {doc.description}
                 </p>
                 <div className="mt-3 flex gap-4 text-xs">
-                  <button
+                  <a
                     className="flex items-center gap-1.5 text-bs-accent hover:underline"
-                    type="button"
+                    href={`/api/projects/${projectId}/artifacts/${doc.kind}`}
                   >
                     <FileDown size={11} />
                     Download
-                  </button>
+                  </a>
                   <button
                     className="flex items-center gap-1.5 text-bs-text-muted hover:text-bs-text-secondary"
                     type="button"
@@ -1871,19 +2442,17 @@ function ExportWorkspace({
             Export Summary
           </p>
           <dl className="mt-3 grid gap-2 text-xs">
-            {Object.entries(phase4ExportBundle.summary).map(
-              ([label, value]) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <dt className="capitalize text-bs-text-muted">
-                    {label.replace(/([A-Z])/g, " $1")}
-                  </dt>
-                  <dd className="text-right text-bs-text-secondary">{value}</dd>
-                </div>
-              )
-            )}
+            {Object.entries(activeBundle.summary).map(([label, value]) => (
+              <div
+                key={label}
+                className="flex items-center justify-between gap-3"
+              >
+                <dt className="capitalize text-bs-text-muted">
+                  {label.replace(/([A-Z])/g, " $1")}
+                </dt>
+                <dd className="text-right text-bs-text-secondary">{value}</dd>
+              </div>
+            ))}
           </dl>
         </Card>
         <Card className="border-bs-accent/20 bg-bs-accent/5 p-4">
@@ -1907,7 +2476,7 @@ function ExportWorkspace({
           <div className="mt-3 flex items-center gap-2 rounded-bs border border-bs-border bg-bs-surface-1 px-3 py-2">
             <Share2 size={12} className="text-bs-accent" />
             <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-bs-text-muted">
-              {phase4ExportBundle.shareLink.url}
+              {activeBundle.shareLink.url}
             </span>
           </div>
           <p className="mt-2 text-[10px] leading-[15px] text-bs-text-subtle">
@@ -1923,15 +2492,14 @@ function ExportWorkspace({
             </p>
           </div>
           <ul className="mt-3 grid gap-2 text-[10px] leading-[15px] text-bs-text-muted">
-            {phase6GitHubPlan.changelog.map((item) => (
-              <li key={item}>• {item}</li>
+            {activeManifest.files.slice(0, 6).map((file) => (
+              <li key={file.path}>• {file.path}</li>
             ))}
           </ul>
-          {phase6GitHubPlan.pullRequest ? (
-            <p className="mt-3 rounded-bs border border-bs-border bg-bs-surface-1 p-2 text-[9px] text-bs-text-secondary">
-              PR: {phase6GitHubPlan.pullRequest.title}
-            </p>
-          ) : null}
+          <p className="mt-3 rounded-bs border border-bs-border bg-bs-surface-1 p-2 text-[9px] text-bs-text-secondary">
+            Branch: blocksmith/{activeManifest.themeSlug}-v
+            {projectData?.versions[0]?.version ?? 1}
+          </p>
         </Card>
       </aside>
     </div>

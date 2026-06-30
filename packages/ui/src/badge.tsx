@@ -8,7 +8,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-bs-full border border-bs-border bg-bs-surface-3 px-2 py-0.5 text-2xs font-medium uppercase tracking-[0.08em] text-bs-text-muted",
+        "inline-flex h-[18px] max-w-full shrink-0 items-center whitespace-nowrap rounded-bs-full border border-bs-border bg-bs-surface-3 px-2 py-0 text-[9px] font-medium leading-[13.5px] uppercase tracking-[0.08em] text-bs-text-muted",
         className
       )}
       {...props}

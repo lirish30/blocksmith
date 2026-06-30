@@ -9,29 +9,57 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, Input, Progress } from "@blocksmith/ui";
 import { AccountShell } from "@/components/account-shell";
-import { gateFor, usageSummary } from "@/lib/billing-data";
+import { getAuthContext } from "@/lib/auth-helpers";
+import { db, canUseFeature, summarizePlanUsage } from "@blocksmith/db";
 
-const members = [
-  {
-    name: "Logan Irish",
-    email: "logan@example.com",
-    role: "Owner",
-    status: "Active"
+export default async function TeamPage() {
+  const ctx = await getAuthContext();
+  if (!ctx) {
+    return (
+      <AccountShell>
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <p className="text-lg font-semibold">Setting up your workspace…</p>
+          <p className="mt-2 text-sm text-bs-text-secondary">
+            Your account is being created. Refresh in a moment.
+          </p>
+        </div>
+      </AccountShell>
+    );
   }
-];
 
-const invites = [
-  {
-    email: "producer@agency.test",
-    role: "Member",
-    status: "Pending",
-    expires: "Expires in 6 days"
-  }
-];
+  const [memberships, invites, subscription, usageCounters, generationJobs] =
+    await Promise.all([
+      db.teamMembership.findMany({
+        where: { teamId: ctx.teamId },
+        include: {
+          user: { select: { name: true, email: true, imageUrl: true } }
+        },
+        orderBy: { createdAt: "asc" }
+      }),
+      db.teamInvite.findMany({
+        where: { teamId: ctx.teamId, status: "pending" },
+        orderBy: { createdAt: "desc" }
+      }),
+      db.subscription.findUnique({ where: { teamId: ctx.teamId } }),
+      db.usageCounter.findMany({ where: { teamId: ctx.teamId } }),
+      db.generationJob.findMany({
+        where: { project: { teamId: ctx.teamId } },
+        select: { costCents: true }
+      })
+    ]);
 
-export default function TeamPage() {
-  const seatGate = gateFor(usageSummary, "seat");
-  const brandGate = gateFor(usageSummary, "team_brand");
+  const plan = subscription?.plan ?? "free";
+  const usageSummary = summarizePlanUsage({
+    plan,
+    usageCounters: usageCounters.map((c) => ({
+      metric: c.metric as "generations" | "projects" | "seats",
+      used: c.used,
+      limit: c.limit ?? undefined
+    })),
+    generationJobs: generationJobs.map((j) => ({ costCents: j.costCents }))
+  });
+  const seatGate = canUseFeature(usageSummary, "seat");
+  const brandGate = canUseFeature(usageSummary, "team_brand");
 
   return (
     <AccountShell>
@@ -47,9 +75,7 @@ export default function TeamPage() {
           </p>
         </div>
         <Button asChild variant={seatGate.allowed ? "primary" : "ghost"}>
-          <Link
-            href={seatGate.allowed ? "/app/team#invite" : seatGate.upgradeHref}
-          >
+          <Link href={seatGate.allowed ? "/app/team#invite" : "/app/billing"}>
             <MailPlus size={14} />{" "}
             {seatGate.allowed ? "Invite member" : "Upgrade for seats"}
           </Link>
@@ -72,25 +98,30 @@ export default function TeamPage() {
               </div>
               {!seatGate.allowed ? <Badge>Seat limit reached</Badge> : null}
             </div>
-            <div className="mt-5 grid gap-3 md:grid-cols-[1fr_150px_auto]">
-              <Input placeholder="teammate@example.com" type="email" />
-              <select className="h-9 rounded-bs border border-bs-border bg-bs-surface-1 px-3 text-sm text-bs-text-primary">
-                <option>Member</option>
-                <option>Admin</option>
-                <option>Viewer</option>
+            <form
+              className="mt-5 grid gap-3 md:grid-cols-[1fr_150px_auto]"
+              action="/api/team/invite"
+              method="POST"
+            >
+              <Input
+                placeholder="teammate@example.com"
+                type="email"
+                name="email"
+                required
+              />
+              <select
+                className="h-9 rounded-bs border border-bs-border bg-bs-surface-1 px-3 text-sm text-bs-text-primary"
+                name="role"
+                defaultValue="member"
+              >
+                <option value="member">Member</option>
+                <option value="admin">Admin</option>
+                <option value="viewer">Viewer</option>
               </select>
-              <Button asChild variant="primary">
-                <Link
-                  href={
-                    seatGate.allowed
-                      ? "/app/team?invite=sent"
-                      : seatGate.upgradeHref
-                  }
-                >
-                  Send invite
-                </Link>
+              <Button type="submit" variant="primary">
+                Send invite
               </Button>
-            </div>
+            </form>
           </Card>
 
           <Card>
@@ -111,37 +142,44 @@ export default function TeamPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {members.map((member) => (
-                    <tr
-                      key={member.email}
-                      className="border-t border-bs-border"
-                    >
+                  {memberships.map((m) => (
+                    <tr key={m.id} className="border-t border-bs-border">
                       <td className="px-3 py-3">
                         <span className="block text-bs-text-primary">
-                          {member.name}
+                          {m.user.name ?? m.user.email}
                         </span>
                         <span className="text-bs-text-muted">
-                          {member.email}
+                          {m.user.email}
                         </span>
                       </td>
                       <td className="px-3 py-3">
-                        <select
-                          className="h-8 rounded-bs border border-bs-border bg-bs-surface-1 px-2 text-sm"
-                          defaultValue={member.role}
-                        >
-                          <option>Owner</option>
-                          <option>Admin</option>
-                          <option>Member</option>
-                          <option>Viewer</option>
-                        </select>
+                        <Badge>{m.role}</Badge>
                       </td>
                       <td className="px-3 py-3">
-                        <Badge>{member.status}</Badge>
+                        <Badge>Active</Badge>
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <Button size="sm" variant="ghost">
-                          <UserMinus size={13} /> Remove
-                        </Button>
+                        {m.role !== "owner" ? (
+                          <form action="/api/team/members" method="POST">
+                            <input
+                              type="hidden"
+                              name="membershipId"
+                              value={m.id}
+                            />
+                            <input
+                              type="hidden"
+                              name="_action"
+                              value="remove"
+                            />
+                            <Button size="sm" type="submit" variant="ghost">
+                              <UserMinus size={13} /> Remove
+                            </Button>
+                          </form>
+                        ) : (
+                          <span className="text-xs text-bs-text-muted">
+                            Owner
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -154,29 +192,44 @@ export default function TeamPage() {
             <h2 className="text-lg font-semibold text-bs-text-primary">
               Pending invites
             </h2>
-            <div className="mt-4 space-y-2">
-              {invites.map((invite) => (
-                <div
-                  key={invite.email}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-bs border border-bs-border bg-bs-surface-1 p-3 text-sm"
-                >
-                  <span>
-                    <span className="block text-bs-text-primary">
-                      {invite.email}
+            {invites.length === 0 ? (
+              <p className="mt-4 text-sm text-bs-text-secondary">
+                No pending invites.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {invites.map((invite) => (
+                  <div
+                    key={invite.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-bs border border-bs-border bg-bs-surface-1 p-3 text-sm"
+                  >
+                    <span>
+                      <span className="block text-bs-text-primary">
+                        {invite.email}
+                      </span>
+                      <span className="text-bs-text-muted">
+                        {invite.role} · expires{" "}
+                        {invite.expiresAt.toLocaleDateString()}
+                      </span>
                     </span>
-                    <span className="text-bs-text-muted">
-                      {invite.role} · {invite.expires}
-                    </span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Badge>{invite.status}</Badge>
-                    <Button size="sm" variant="ghost">
-                      Revoke
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Badge>{invite.status}</Badge>
+                      <form action="/api/team/invite" method="POST">
+                        <input
+                          type="hidden"
+                          name="inviteId"
+                          value={invite.id}
+                        />
+                        <input type="hidden" name="_action" value="revoke" />
+                        <Button size="sm" type="submit" variant="ghost">
+                          Revoke
+                        </Button>
+                      </form>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
         </section>
 
@@ -197,7 +250,7 @@ export default function TeamPage() {
             </div>
             {!seatGate.allowed ? (
               <Button asChild className="mt-4 w-full" variant="primary">
-                <Link href={seatGate.upgradeHref}>Increase seat limit</Link>
+                <Link href="/app/billing">Increase seat limit</Link>
               </Button>
             ) : null}
           </Card>
@@ -231,7 +284,7 @@ export default function TeamPage() {
             </div>
             {!brandGate.allowed ? (
               <Button asChild className="mt-4 w-full" variant="primary">
-                <Link href={brandGate.upgradeHref}>
+                <Link href="/app/billing">
                   <Crown size={14} /> Unlock Agency brand
                 </Link>
               </Button>

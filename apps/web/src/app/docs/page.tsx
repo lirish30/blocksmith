@@ -1,24 +1,19 @@
 import Link from "next/link";
 import { BookOpen, FileArchive, ShieldCheck } from "lucide-react";
 import { Button, Card } from "@blocksmith/ui";
+import { docGuides } from "@/lib/docs-content";
 
-const guides = [
-  {
-    title: "Create your first WordPress theme",
-    icon: BookOpen,
-    copy: "Brief intake, three directions, preview, QA, and export."
-  },
-  {
-    title: "Client preview and approval",
-    icon: ShieldCheck,
-    copy: "Issue signed view-only links, collect comments, and capture approval."
-  },
-  {
-    title: "Export package contents",
-    icon: FileArchive,
-    copy: "Theme ZIP, child theme ZIP, install guide, editor guide, QA report, and tokens."
-  }
-];
+const iconMap: Record<string, typeof BookOpen> = {
+  "create-your-first-theme": BookOpen,
+  "client-preview-and-approval": ShieldCheck,
+  "export-package-contents": FileArchive
+};
+
+export const metadata = {
+  title: "Docs — Blocksmith",
+  description:
+    "Practical docs for freelancers shipping native WordPress themes with Blocksmith."
+};
 
 export default function DocsPage() {
   return (
@@ -37,13 +32,22 @@ export default function DocsPage() {
             Blocksmith.
           </p>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {guides.map(({ title, icon: Icon, copy }) => (
-              <Card key={title}>
-                <Icon className="text-bs-accent" size={18} />
-                <h2 className="mt-4 text-md font-semibold">{title}</h2>
-                <p className="mt-2 text-sm text-bs-text-secondary">{copy}</p>
-              </Card>
-            ))}
+            {docGuides.map((guide) => {
+              const Icon = iconMap[guide.slug] ?? BookOpen;
+              return (
+                <Link key={guide.slug} href={`/docs/${guide.slug}`}>
+                  <Card className="h-full transition hover:bg-bs-surface-3">
+                    <Icon className="text-bs-accent" size={18} />
+                    <h2 className="mt-4 text-md font-semibold">
+                      {guide.title}
+                    </h2>
+                    <p className="mt-2 text-sm text-bs-text-secondary">
+                      {guide.excerpt}
+                    </p>
+                  </Card>
+                </Link>
+              );
+            })}
           </div>
           <Button asChild className="mt-8" variant="primary">
             <Link href="/app/new">Start a project</Link>
